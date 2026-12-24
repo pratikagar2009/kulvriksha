@@ -43,7 +43,7 @@ Haridwar/Pushkar *pandas* keep, so it carries a lot of cultural weight. Check `.
 
 ### Colours
 * Male: **teal** `#0F9D9A` · Female: **coral** `#FF7F6E` · Other or unknown: slate `#7A869A`
-* Living: small green pulse dot · Deceased: muted card, marigold garland ring and "स्व./Late" prefix, plus years.
+* Deceased: a "स्व." prefix on the name, and nothing else. Living people carry no mark.
 
 ---
 

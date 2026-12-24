@@ -79,8 +79,6 @@ export default function TreePage() {
       <div className="legend">
         <span><i className="sw" style={{ background: "var(--male)" }} />Male</span>
         <span><i className="sw" style={{ background: "var(--female)" }} />Female</span>
-        <span><i className="sw" style={{ background: "var(--living)", borderRadius: "50%" }} />Living</span>
-        <span><i className="sw" style={{ background: "#f6b73c", borderRadius: "50%", boxShadow: "0 0 0 2px #ef8a17" }} /><span lang="hi">स्व.</span> / Late</span>
         <span className="muted">❤ couple</span>
       </div>
 

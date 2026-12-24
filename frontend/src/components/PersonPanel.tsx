@@ -58,7 +58,6 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
     onError: (e: ApiError) => setMsg({ kind: "error", text: e.message }),
   });
 
-  const status = person.living === false ? "In loving memory 🪔" : person.living ? "Living" : "";
   const RelList = ({ title, items }: { title: string; items: Array<[number, number]> }) => items.length ? (
     <div style={{ marginBottom: 10 }}>
       <div className="muted small" style={{ marginBottom: 4 }}>{title}</div>
@@ -90,10 +89,8 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
     <aside className="drawer" aria-label={`Details for ${fullName(person)}`}>
       <div className={`dh ${g}`}>
         <button className="x" onClick={onClose} aria-label="Close">✕</button>
-        <div className="big">{person.living === false && <span lang="hi">स्व. </span>}{fullName(person)}</div>
-        <div className="sub">
-          {[years(person), status].filter(Boolean).join(" · ")}
-        </div>
+        <div className="big">{fullName(person)}</div>
+        {years(person) && <div className="sub">{years(person)}</div>}
         <div className="sub small" style={{ opacity: .8 }}>{person.claimed ? "✓ Has joined Kulvriksha" : person.email ? "Can join with their Google email" : ""}</div>
       </div>
       <div className="tabs" role="tablist">
