@@ -49,12 +49,12 @@ function Users() {
   return (
     <div className="card">
       <table className="t">
-        <thead><tr><th>Member</th><th>Phone</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
+        <thead><tr><th>Member</th><th>Signs in with</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
         <tbody>
           {data?.map((u) => (
             <tr key={u.id}>
               <td>{u.personName}{u.id === me?.userId && <span className="pill" style={{ marginLeft: 6 }}>you</span>}</td>
-              <td>{u.phone}</td>
+              <td>{u.login}</td>
               <td>
                 <select className="input" style={{ width: 130 }} value={u.role} onChange={(e) => m.mutate({ id: u.id, role: e.target.value as Role })} title={ROLE_HELP[u.role]}>
                   {ROLES.map((r) => <option key={r} value={r}>{r.toLowerCase()}</option>)}
@@ -95,7 +95,7 @@ function Grants() {
         <div className="row" style={{ alignItems: "flex-end" }}>
           <div className="field"><label>Member</label>
             <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">Choose…</option>{users?.map((u) => <option key={u.id} value={u.id}>{u.personName} ({u.phone})</option>)}
+              <option value="">Choose…</option>{users?.map((u) => <option key={u.id} value={u.id}>{u.personName} ({u.login})</option>)}
             </select></div>
           <div className="field"><label>Can edit</label>
             <select className="input" value={personId} onChange={(e) => setPersonId(e.target.value)}>
@@ -111,7 +111,7 @@ function Grants() {
             {grants?.length === 0 && <tr><td colSpan={4} className="muted">No explicit grants yet.</td></tr>}
             {grants?.map((g) => (
               <tr key={`${g.personId}-${g.userId}`}>
-                <td>{g.userName} <span className="muted small">{g.userPhone}</span></td><td>{g.personName}</td>
+                <td>{g.userName} <span className="muted small">{g.userLogin}</span></td><td>{g.personName}</td>
                 <td className="muted small">{fmt(g.createdAt)}</td>
                 <td><button className="btn small danger" onClick={() => rm.mutate({ p: g.personId, u: g.userId })}>Revoke</button></td>
               </tr>
@@ -151,13 +151,13 @@ function People() {
       <div className="card">
         <input className="input" placeholder="Search everyone…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
         <table className="t">
-          <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>#</th><th>Name</th><th>Contact</th><th>Status</th><th /></tr></thead>
           <tbody>
             {data?.map((p) => (
               <tr key={p.id}>
                 <td className="muted">{p.id}</td>
                 <td><span className="chip-dot" style={{ marginRight: 8, background: p.gender === "MALE" ? "var(--male)" : p.gender === "FEMALE" ? "var(--female)" : "var(--other)" }} />{p.living === false ? "स्व. " : ""}{p.name}</td>
-                <td className="small">{p.phone ?? "—"}</td>
+                <td className="small">{p.email ?? p.phone ?? "—"}</td>
                 <td>{p.claimed ? <span className="pill ok">joined</span> : p.placeholder ? <span className="pill warn">placeholder</span> : <span className="pill">added</span>}</td>
                 <td className="actions">
                   <button className="btn small ghost" onClick={() => nav(`/?root=${p.id}`)}>View tree</button>

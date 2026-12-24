@@ -26,6 +26,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
     private final OtpService otp;
+    private final GoogleTokenVerifier google;
     private final UserRepository users;
     private final SessionCookies cookies;
     private final AppProperties props;
@@ -34,10 +35,15 @@ public class AuthController {
 
     public record OtpRequest(@NotBlank String phone) {}
 
+    public record GoogleRequest(@NotBlank String credential) {}
+
+    public record LoginConfig(String googleClientId, boolean phoneLogin) {}
+
     public record VerifyRequest(@NotBlank String phone, @NotBlank @Pattern(regexp = "\\d{6}") String code) {}
 
     @PostMapping("/otp/request")
     public Map<String, Object> request(@Valid @RequestBody OtpRequest req, HttpServletRequest http) {
+        requirePhoneLogin();
         var r = otp.request(req.phone(), http.getRemoteAddr());
         Map<String, Object> out = new HashMap<>();
         out.put("sent", true);
@@ -49,14 +55,41 @@ public class AuthController {
     @PostMapping("/otp/verify")
     @Transactional
     public ResponseEntity<MeController.MeResponse> verify(@Valid @RequestBody VerifyRequest req) {
+        requirePhoneLogin();
         String phone = otp.verify(req.phone(), req.code());
         User u = users.findByPhone(phone).orElseGet(() -> {
             User n = new User();
             n.setPhone(phone);
             return n;
         });
+        return signIn(u, props.adminPhoneList().contains(phone));
+    }
+
+    /** Which sign-in buttons the login page shows. The client id is public by design. */
+    @GetMapping("/config")
+    public LoginConfig config() {
+        return new LoginConfig(props.googleLogin() ? props.google().clientId() : null, props.phoneLogin());
+    }
+
+    @PostMapping("/google")
+    @Transactional
+    public ResponseEntity<MeController.MeResponse> google(@Valid @RequestBody GoogleRequest req) {
+        if (!props.googleLogin()) throw ApiException.forbidden("Google sign-in is switched off");
+        var g = google.verify(req.credential());
+        User u = users.findByGoogleSub(g.sub()).orElseGet(User::new);
+        if (!g.email().equals(u.getEmail())) {
+            // An email that moved to a different Google account must not open the old member's profile.
+            if (users.findByEmail(g.email()).isPresent())
+                throw ApiException.conflict("EMAIL_IN_USE", "This email belongs to another member. Contact your family admin.");
+            u.setEmail(g.email());
+        }
+        u.setGoogleSub(g.sub());
+        return signIn(u, props.adminEmailList().contains(g.email()));
+    }
+
+    private ResponseEntity<MeController.MeResponse> signIn(User u, boolean admin) {
         if (!u.isActive()) throw ApiException.forbidden("This account has been deactivated. Contact your family admin.");
-        if (props.adminPhoneList().contains(phone)) u.setRole(Role.ADMIN);
+        if (admin) u.setRole(Role.ADMIN);
         boolean isNew = u.getId() == null;
         u.setLastLoginAt(Instant.now());
         u = users.save(u);
@@ -64,6 +97,10 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookies.issue(u).toString())
                 .body(me.build(u));
+    }
+
+    private void requirePhoneLogin() {
+        if (!props.phoneLogin()) throw ApiException.forbidden("Phone sign-in is switched off");
     }
 
     @PostMapping("/logout")

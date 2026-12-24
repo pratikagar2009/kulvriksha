@@ -1,6 +1,6 @@
 # कुलवृक्ष · Kulvriksha — End-to-end Plan
 
-> A private, phone-verified family-lineage platform. You log in, you sit at the centre of your family tree,
+> A private family-lineage platform. You log in, you sit at the centre of your family tree,
 > and every branch a relative adds — even from their own account — grows the same living tree.
 
 ---
@@ -33,9 +33,9 @@ Haridwar/Pushkar *pandas* keep, so it carries a lot of cultural weight. Check `.
 | Migrations | Flyway | Repeatable, versioned schema |
 | Phone parsing | Google libphonenumber | E.164 normalisation (+91 default) |
 | SMS | Pluggable `SmsSender`: `console` (dev), `msg91` (India, cheapest), `twilio` (global) | Switch with one env var |
-| Photo storage | Local disk volume behind an authorised download endpoint (interface ready for S3/R2) | Photos are never publicly addressable |
-| Reverse proxy / TLS | Caddy (automatic Let's Encrypt) | Zero-config HTTPS |
-| CI/CD | GitHub Actions → GHCR images → SSH deploy to VPS with Docker Compose | Simple, cheap, reproducible |
+| Photo storage | Private S3-compatible bucket (local disk in development) behind an authorised download endpoint | Photos are never publicly addressable |
+| Hosting | Render (one container: web app + API) + Neon Postgres | Free plans, automatic HTTPS |
+| CI/CD | GitHub Actions; Render deploys main once checks pass | Simple, cheap, reproducible |
 
 ### Fonts
 * UI: `Optima, "Optima Nova", Candara, "Segoe UI", "Noto Sans", sans-serif` (Optima ships on macOS/iOS; Candara is the closest Windows humanist sans).
@@ -94,7 +94,16 @@ Rather than a plain top-down org chart:
 
 ---
 
-## 6. Authentication: phone + OTP
+## 6. Authentication
+
+**Google sign-in is the live login.** The browser gets a signed ID token from Google's button and posts it to
+`POST /api/auth/google`; the server checks the signature, audience, issuer, expiry and that the email is verified. Members are
+identified by Google's permanent account id. Relatives are matched to a person in the tree by that email, then by name.
+Emails in `APP_ADMIN_EMAILS` become `ADMIN`.
+
+Phone + OTP, described below, is kept but switched off (`APP_SMS_PROVIDER=none`) because SMS costs money and needs DLT
+registration.
+
 
 1. `POST /api/auth/otp/request {phone}`: normalise to E.164; rate limits: 1 per 30 s, 5 per hour per phone, 20 per hour per IP.
    A 6-digit `SecureRandom` code is stored **HMAC-SHA256 hashed**, valid 5 min, max 5 attempts.
@@ -107,7 +116,7 @@ Rather than a plain top-down org chart:
    * With no match, they start a fresh tree with only themselves.
 5. Phones listed in `APP_ADMIN_PHONES` become `ADMIN` on login (bootstrap your own account).
 
-Dev mode (`APP_OTP_DEV_MODE=true`) shows the OTP on screen, so you can test without SMS. **Never enable it in production.**
+The `dev` profile shows the OTP on screen, so you can test without SMS. **Never enable it in production.**
 
 ---
 
@@ -120,7 +129,7 @@ Dev mode (`APP_OTP_DEV_MODE=true`) shows the OTP on screen, so you can test with
 | View a person or tree | ADMIN, or the person is in **your connected family** (graph reachability) |
 | Edit a person | ADMIN · **you are that person** · **you created them** and nobody has claimed them yet · you have an explicit **grant** for them · EDITOR within your connected family *unless the person has claimed their own profile* |
 | Add a relative to X | You can edit X, and your role is not VIEWER |
-| Link to someone outside your family (phone match) | Creates a **link request**. Only the target's owner (claimed user, creator or grantee) or an ADMIN can approve it. This stops strangers attaching themselves to your family just because they know a phone number. |
+| Link to someone outside your family (email or phone match) | Creates a **link request**. Only the target's owner (claimed user, creator or grantee) or an ADMIN can approve it. This stops strangers attaching themselves to your family just because they know an email or phone number. |
 | Delete a person | ADMIN, or the creator while the person is unclaimed |
 | See a photo | The uploader always · `FAMILY`: anyone who can view the person · `SELECTED`: only the chosen relatives · `ONLY_ME`: the uploader alone |
 | Delete a photo | Uploader or ADMIN |
@@ -131,7 +140,7 @@ Dev mode (`APP_OTP_DEV_MODE=true`) shows the OTP on screen, so you can test with
 ## 8. Cross-account linking: how separate trees merge
 
 * All people live in **one global graph**. "Your tree" is your connected component.
-* Your cousin builds their side from their own account. When they add a relative **with a phone number already in the
+* Your cousin builds their side from their own account. When they add a relative **with an email or phone number already in the
   system** (say, yours), the backend doesn't create a duplicate: it raises a **link request**. Once you approve it, the
   relationship edge is created, both components join, and both of you see the combined tree.
 * Admins can also **merge duplicates** (two records for the same grandfather): all relationships, photos and grants move to
@@ -142,6 +151,7 @@ Dev mode (`APP_OTP_DEV_MODE=true`) shows the OTP on screen, so you can test with
 ## 9. API surface (all under `/api`)
 
 ```
+GET    /auth/config                POST /auth/google
 POST   /auth/otp/request            POST /auth/otp/verify        POST /auth/logout
 GET    /me                          POST /me/onboard
 GET    /tree?root={personId}        (nodes + edges of the connected family, relation-ready)
@@ -166,10 +176,12 @@ GET    /admin/audit
 kulvriksha/
 ├── backend/        Spring Boot (Maven, Java 21)
 ├── frontend/       React + TS (Vite)
-├── deploy/         docker-compose.prod.yml, Caddyfile, .env.example
+├── Dockerfile      one production image: web app + API
+├── render.yaml     Render blueprint
+├── scripts/        smoke.sh, checks the production image
 ├── docs/           PLAN.md, ui-demo.html, DEPLOYMENT.md
 ├── docker-compose.yml          local full stack
-└── .github/workflows/          ci.yml, deploy.yml
+└── .github/workflows/          ci.yml
 ```
 
 ---
@@ -177,8 +189,8 @@ kulvriksha/
 ## 11. Delivery phases
 
 1. **Plan** (this doc) → 2. **UI demo** (`docs/ui-demo.html`, mock data) → 3. **Backend** → 4. **Frontend** →
-5. **Docker + CI/CD** → 6. **Local end-to-end verification** → 7. **Go-live**: VPS, domain, DNS, HTTPS, SMS provider, backups.
+5. **Docker + CI/CD** → 6. **Local end-to-end verification** → 7. **Go-live**: Render, Neon, photo storage, Google sign-in, domain, backups.
 
 ## 12. Future ideas
 WhatsApp OTP · invite links · birthday and *shraddh/barsi* reminders · GEDCOM import/export · printable poster of the tree ·
-Hindi UI toggle · S3/R2 photo storage with thumbnails · family timeline and stories.
+Hindi UI toggle · photo thumbnails · family timeline and stories.

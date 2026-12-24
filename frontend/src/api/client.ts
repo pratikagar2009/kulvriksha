@@ -25,6 +25,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
+  loginConfig: () => request<{ googleClientId: string | null; phoneLogin: boolean }>("/api/auth/config"),
+  googleLogin: (credential: string) => request<Me>("/api/auth/google", { method: "POST", body: json({ credential }) }),
   requestOtp: (phone: string) =>
     request<{ sent: boolean; phone: string; devCode?: string }>("/api/auth/otp/request", { method: "POST", body: json({ phone }) }),
   verifyOtp: (phone: string, code: string) =>
@@ -79,9 +81,9 @@ export const api = {
 };
 
 export interface AdminUser {
-  id: number; phone: string; role: Role; active: boolean; personId: number | null; personName: string;
+  id: number; login: string; role: Role; active: boolean; personId: number | null; personName: string;
   createdAt: string; lastLoginAt: string | null;
 }
-export interface AdminGrant { personId: number; personName: string; userId: number; userName: string; userPhone: string; createdAt: string }
-export interface AdminPerson { id: number; name: string; gender: string; living: boolean | null; phone: string | null; claimed: boolean; placeholder: boolean; createdAt: string }
+export interface AdminGrant { personId: number; personName: string; userId: number; userName: string; userLogin: string; createdAt: string }
+export interface AdminPerson { id: number; name: string; gender: string; living: boolean | null; email: string | null; phone: string | null; claimed: boolean; placeholder: boolean; createdAt: string }
 export interface AdminAudit { id: number; actor: string; action: string; entityType: string; entityId: number; details: string | null; createdAt: string }

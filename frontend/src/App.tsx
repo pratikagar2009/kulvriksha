@@ -68,7 +68,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             onClick={() => setOpen((o) => !o)} aria-label="Account menu">{initials(p)}</button>
           {open && (
             <div className="menu-pop" onMouseLeave={() => setOpen(false)}>
-              <div className="who">{p.firstName} {p.lastName}<br />{me!.phone} · {me!.role.toLowerCase()}</div>
+              <div className="who">{p.firstName} {p.lastName}<br />{me!.login} · {me!.role.toLowerCase()}</div>
               <button onClick={() => { setOpen(false); nav(`/?focus=${p.id}`); }}>My profile</button>
               <button onClick={() => { setOpen(false); nav("/"); }}>Centre tree on me</button>
               <button onClick={logout}>Log out</button>

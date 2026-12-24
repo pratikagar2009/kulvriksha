@@ -12,6 +12,7 @@ export interface Person {
   birthDate: string | null;
   deathDate: string | null;
   phone: string | null;
+  email: string | null;
   profession: string | null;
   education: string | null;
   hobbies: string | null;
@@ -22,6 +23,8 @@ export interface Person {
   claimed: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  phoneLocked: boolean;
+  emailLocked: boolean;
 }
 
 export interface PersonInput {
@@ -32,6 +35,7 @@ export interface PersonInput {
   birthDate?: string | null;
   deathDate?: string | null;
   phone?: string | null;
+  email?: string | null;
   profession?: string | null;
   education?: string | null;
   hobbies?: string | null;
@@ -56,7 +60,7 @@ export interface Tree {
 
 export interface Me {
   userId: number;
-  phone: string;
+  login: string;
   role: Role;
   person: Person | null;
   pendingProfile: boolean;

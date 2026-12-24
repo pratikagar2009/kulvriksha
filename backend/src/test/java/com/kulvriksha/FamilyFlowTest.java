@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -26,11 +27,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
+@ActiveProfiles("dev")
 @TestPropertySource(properties = {
-        "app.otp.dev-mode=true",
+        "app.seed.demo=false",
         "app.otp.max-per-ip-hour=1000",
         "app.admin-phones=+919000000001",
-        "app.storage-dir=target/test-uploads"
+        "app.storage.local-dir=target/test-uploads"
 })
 class FamilyFlowTest {
 

@@ -9,12 +9,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Seeds the example Agarwal family when APP_SEED_DEMO=true and the database is empty. */
 @Slf4j
 @Component
+@Profile("dev") // its owner phone becomes an admin, so never outside development
 @RequiredArgsConstructor
 public class DemoSeeder implements ApplicationRunner {
     private final AppProperties props;

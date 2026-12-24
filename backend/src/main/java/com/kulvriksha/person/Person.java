@@ -36,6 +36,10 @@ public class Person {
     @Column(unique = true)
     private String phone;
 
+    /** Lower case. The Google account this relative can sign in with. */
+    @Column(unique = true)
+    private String email;
+
     private String profession;
     private String education;
     private String hobbies;

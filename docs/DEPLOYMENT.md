@@ -1,206 +1,107 @@
-# Going live: GitHub → CI/CD → server → domain → real users
-
-The setup this guide builds:
+# Going live on Render + Neon
 
 ```
- git push main ──► GitHub Actions ──► CI (tests) ──► build 2 Docker images ──► push to GHCR
-                                                                   │
-                                                     SSH to your server
-                                                                   ▼
-   users ──HTTPS──► Caddy (auto TLS) ──► frontend (nginx + React) ──/api──► backend (Spring Boot) ──► Postgres
-                                                                                   └─► /data/uploads (photos)
-                                                         nightly pg_dump ─► /opt/kulvriksha/backups
+git push main ──► GitHub Actions (tests + production image check) ──► Render builds and deploys
+relatives ──HTTPS──► Render: one container (web app + API) ──► Neon: Postgres
+                                                           └─► Backblaze B2: photos (private bucket)
 ```
 
-Budget: about **₹500–₹900 a month** (server) plus **₹800–₹1,200 a year** (domain) plus SMS at roughly ₹0.15–0.25 per OTP in India.
+This costs ₹0 on free plans. The only optional cost is a domain.
 
----
+**Free-plan trade-off:** Render puts the app to sleep after 15 minutes without visitors. The next visitor then waits for it
+to start: about 1 min 45 s in our test at the free plan's CPU size. Upgrade the Render plan if that bothers people; nothing
+else has to change.
 
-## 1. Put the code on GitHub
+## 1. Database: Neon
 
-1. Create a **private** repository on github.com, for example `kulvriksha`. Don't add a README; this repo already has one.
-2. From the project folder, connect it and push (replace `YOUR_USER`):
+1. Create a project on [neon.com](https://neon.com), in the Singapore region (close to Render's).
+2. Copy the connection string, `postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require`, and split it:
 
-```bash
-git add -A && git commit -m "Kulvriksha: initial version"
-```
-
-```bash
-git branch -M main && git remote add origin git@github.com:YOUR_USER/kulvriksha.git && git push -u origin main
-```
-
-The **Deploy** workflow will run and fail at the *deploy* step. That's expected until steps 2–5 are done. The CI and image jobs
-should already pass.
-
----
-
-## 2. Buy the domain
-
-* **Recommended registrar:** Cloudflare Registrar (sells at cost and includes free DNS). Namecheap and GoDaddy also work.
-* Check `kulvriksha.com`, `kulvriksha.in`, `kulvriksha.app` and `kulvriksha.family`. A `.com` plus a matching `.in` that
-  redirects to it is ideal for India.
-* The rest of this guide uses `kulvriksha.com`; swap in your own domain.
-
----
-
-## 3. Rent a server
-
-Most of your family is in India, so pick a server close to them:
-
-| Provider | Plan | Region | Approx. cost |
-|---|---|---|---|
-| **DigitalOcean** | Basic Droplet, 2 GB / 1 vCPU | Bangalore (BLR1) | $12/mo |
-| **AWS Lightsail** | 2 GB | Mumbai (ap-south-1) | $10/mo |
-| Hetzner | CX22, 4 GB / 2 vCPU | Singapore / EU | about €5/mo (cheapest, a bit further away) |
-
-Choose **Ubuntu 24.04 LTS** and add your SSH key when you create it. 2 GB of RAM is enough to run Postgres, Spring Boot and
-nginx comfortably for a family-sized app.
-
-### One-time server setup (run as root over SSH)
-
-```bash
-ssh root@YOUR_SERVER_IP
-```
-
-```bash
-apt update && apt -y upgrade && curl -fsSL https://get.docker.com | sh
-```
-
-```bash
-adduser --disabled-password --gecos "" deploy && usermod -aG docker deploy && mkdir -p /opt/kulvriksha/backups && chown -R deploy:deploy /opt/kulvriksha
-```
-
-```bash
-ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
-```
-
-Create the **deploy key** that GitHub Actions will use. Run this on your Mac:
-
-```bash
-ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/kulvriksha_deploy -N ""
-```
-
-```bash
-ssh-copy-id -i ~/.ssh/kulvriksha_deploy.pub deploy@YOUR_SERVER_IP
-```
-
-### Production secrets on the server
-
-```bash
-ssh deploy@YOUR_SERVER_IP
-```
-
-Then create `/opt/kulvriksha/.env` from [`deploy/.env.example`](../deploy/.env.example). Generate every secret freshly:
-
-```bash
-openssl rand -base64 48
-```
-
-Key values:
-
-* `DOMAIN=kulvriksha.com`
-* `IMAGE_PREFIX=ghcr.io/YOUR_USER/kulvriksha` (lowercase)
-* `POSTGRES_PASSWORD`, `APP_JWT_SECRET`, `APP_OTP_PEPPER`: three different random strings
-* `APP_ADMIN_PHONES=+91XXXXXXXXXX`: **your** number. You become ADMIN on first login.
-* `APP_SMS_PROVIDER=msg91` (see step 6). You can start with `console` and read codes from `docker compose logs backend`
-  while you test privately.
-* `APP_SEED_DEMO=false`, so real users start with real data.
-
-```bash
-chmod 600 /opt/kulvriksha/.env
-```
-
----
-
-## 4. Point the domain at the server (DNS)
-
-At your DNS provider (Cloudflare, if you bought the domain there):
-
-| Type | Name | Value | Proxy |
-|---|---|---|---|
-| A | `@` | YOUR_SERVER_IP | DNS only (grey cloud) |
-| CNAME | `www` | `kulvriksha.com` | DNS only (grey cloud) |
-
-Keep the proxy **off** at first so Caddy can get its Let's Encrypt certificate. You can turn the orange cloud on later with
-SSL mode **Full (strict)** if you want Cloudflare's CDN and DDoS protection.
-
-Check it with `dig +short kulvriksha.com`. It should print your server's IP, which can take anywhere from a few minutes to an hour.
-
----
-
-## 5. Connect GitHub Actions to the server
-
-On GitHub, go to **Settings → Environments → New environment → `production`**.
-
-**Environment secrets:**
-
-| Name | Value |
+| Setting | Value |
 |---|---|
-| `VPS_HOST` | your server IP |
-| `VPS_USER` | `deploy` |
-| `VPS_SSH_KEY` | full contents of `~/.ssh/kulvriksha_deploy` (the **private** key) |
+| `DB_URL` | `jdbc:postgresql://HOST/DATABASE?sslmode=require` (note `jdbc:` in front, no user or password inside) |
+| `DB_USER` | `USER` |
+| `DB_PASSWORD` | `PASSWORD` |
 
-**Environment variable** (Variables tab): `DOMAIN` = `kulvriksha.com`
+Use the direct host, not the one containing `-pooler`. Tables are created on first start.
 
-Optional: add yourself as a **required reviewer** on the `production` environment so every deploy waits for your approval.
+## 2. Photos: Backblaze B2
 
-Now re-run the failed **Deploy** workflow, or push any commit to `main`. It will:
+The first 10 GB are free. Any S3-compatible service works (Cloudflare R2, AWS S3); only these values change.
 
-1. run backend tests (with a real Postgres in Testcontainers) and frontend tests and build,
-2. build and push `…-backend` and `…-frontend` images to GHCR, tagged with the commit SHA,
-3. copy the compose file and Caddyfile to `/opt/kulvriksha`, pull the images and restart,
-4. smoke-test `https://kulvriksha.com`.
+1. Create a [B2](https://www.backblaze.com/cloud-storage) bucket and set it to **Private**.
+2. Create an **application key** limited to that bucket, with read and write access.
 
-Caddy gets the HTTPS certificate automatically on first start (you can watch it with `docker compose logs caddy`).
-
-**Rollback:** set `IMAGE_TAG=<older commit sha>` in `/opt/kulvriksha/.env`, then run `docker compose up -d`.
-
----
-
-## 6. Real SMS for OTP (India)
-
-Indian telecom rules (TRAI **DLT**) require every business SMS to come from a registered sender with a pre-approved template.
-Plan for **3–7 working days** to get this set up.
-
-1. **Register on a DLT portal** as a *Principal Entity* (Jio TrueConnect, Vilpower or Airtel). You'll need a PAN and some form
-   of business proof; individuals can often register as proprietors. There is a one-time fee of about ₹5,900.
-2. Register a **Header** (sender ID, 6 letters), for example `KULVRK`.
-3. Register a **Content Template** (category *Service Implicit*). For example:
-   `{#var#} is your Kulvriksha login code. It is valid for 5 minutes. Do not share it with anyone. - Kulvriksha`
-4. Create a **MSG91** account, add the DLT entity ID, header and template, and create an OTP *Flow* that uses the variable `otp`.
-5. Put these in `.env`: `APP_SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`. Then run
-   `docker compose up -d backend`.
-
-*Family abroad?* Twilio (`APP_SMS_PROVIDER=twilio`) works worldwide. For Indian numbers it still needs DLT registration.
-
----
-
-## 7. First real login
-
-1. Open `https://kulvriksha.com`, log in with your number and complete onboarding. You become **ADMIN**.
-2. Build the first branches: parents, siblings, uncles and aunts. Add **mobile numbers** for anyone who should be able to log in.
-3. Tell relatives to log in with that number. When the name matches, they land in the same tree with themselves at the centre.
-4. In **Admin → Users & roles**, promote one trusted person per branch to **EDITOR**. Use **Edit permissions** for one-off
-   grants, for example letting a cousin manage their late grandfather's profile.
-
----
-
-## 8. Running it day to day
-
-| Task | How |
+| Setting | Value |
 |---|---|
-| Logs | `cd /opt/kulvriksha && docker compose logs -f backend` |
-| Backups | Nightly `pg_dump` to `/opt/kulvriksha/backups` (14 days kept). **Also copy them off the server**, for example with a weekly `rclone copy backups b2:kulvriksha-backups`, plus the `uploads` volume (`docker run --rm -v kulvriksha_uploads:/u -v $PWD:/b alpine tar czf /b/uploads.tgz /u`). |
-| Restore | `docker compose exec -T db pg_restore -U kulvriksha -d kulvriksha --clean < backups/kulvriksha-YYYY-MM-DD.dump` |
-| Uptime alerts | Free UptimeRobot or Better Stack monitor on `https://kulvriksha.com` |
-| OS updates | `apt update && apt upgrade` monthly; enable `unattended-upgrades` |
-| Server snapshot | Turn on the provider's weekly snapshots (about 20% of the server price) |
+| `S3_ENDPOINT` | `https://` + the endpoint shown on the bucket, e.g. `https://s3.us-west-004.backblazeb2.com` |
+| `S3_REGION` | the middle part of that address, e.g. `us-west-004` |
+| `S3_BUCKET` | the bucket name |
+| `S3_ACCESS_KEY_ID` | the key's `keyID` |
+| `S3_SECRET_ACCESS_KEY` | the key's `applicationKey` (shown once) |
 
-## 9. Before you invite people outside your family
+Photos are only ever served through the app, which checks who may see each one.
 
-* **Privacy:** you hold personal data about family members, including people who haven't signed up. Add a short privacy page:
-  what you store, who can see it, and how to ask for deletion. India's DPDP Act 2023 applies once this is more than a
-  personal or domestic project.
-* Keep `APP_OTP_DEV_MODE=false` (the production compose file enforces this).
-* Make sure the GHCR packages stay **private** (the default), and the repository too.
-* As the number of photos grows, move them to S3 or Cloudflare R2 (the backend has a single `StorageService` to swap out).
+## 3. Sign-in: Google
+
+Google sign-in is free. In [Google Cloud Console](https://console.cloud.google.com):
+
+1. Create a project called `Kulvriksha`.
+2. Under **Google Auth Platform**, set up the app: name, your support email, audience **External**. Only the basic scopes
+   (email, profile, openid) are needed.
+3. Under **Clients**, create an **OAuth client ID** of type **Web application**.
+4. Under **Authorised JavaScript origins**, add `https://<name>.onrender.com` (Render shows the exact address after step 4).
+   For local testing also add `http://localhost` and `http://localhost:3000`. No redirect URI is needed.
+5. **Publish** the app (Audience → Publish). While it is in "Testing", only accounts you list as test users can sign in.
+
+Copy the client ID, which ends in `.apps.googleusercontent.com`. It is not a secret. The client *secret* is not used.
+
+## 4. App: Render
+
+1. Push the code to GitHub.
+2. On [render.com](https://render.com): **New → Blueprint**, and pick the repository. It reads `render.yaml`.
+3. Fill in the values from steps 1 to 3, plus:
+   * `GOOGLE_CLIENT_ID`: from step 3.
+   * `APP_ADMIN_EMAILS`: your own Google email. It becomes ADMIN when you sign in.
+4. Make sure the site's final address is in the Google client's authorised origins (step 3.4).
+
+Render generates `APP_JWT_SECRET` itself. If any setting is missing or still a placeholder, the app refuses to start and the
+Render log lists exactly which ones.
+
+After this, every push to `main` deploys once CI is green. To undo a bad deploy, use **Rollback** in the Render dashboard.
+
+**Inviting relatives:** add their **Google email** on their card and send them the link. They sign in with that account, type
+the name the family uses, and land in the tree. The email must be the exact one on their Google account.
+
+## 5. Domain (optional)
+
+The site works at `https://<name>.onrender.com`. For your own domain, buy it, add it in Render → **Settings → Custom
+Domains**, and create the DNS records Render shows. HTTPS is automatic. Add the new address to the Google client's
+authorised origins too, or sign-in will stop working there.
+
+## 6. Backups
+
+Neon's free plan keeps only a short history, so take your own copy now and then (keep the file private):
+
+```bash
+docker run --rm -e PGPASSWORD='DB_PASSWORD' postgres:18-alpine pg_dump -Fc -h HOST -U USER DATABASE > kulvriksha.dump
+```
+
+Photos are in B2 and are not part of this file.
+
+## Before inviting people outside the family
+
+You hold personal data about people who may not have signed up. Add a short privacy page: what is stored, who sees it, and
+how to ask for deletion. India's DPDP Act may apply once this goes beyond personal or domestic use.
+
+## Phone sign-in (optional, off by default)
+
+The phone + OTP login is still in the app. To switch it on next to Google, set these in Render → **Environment**:
+
+* `APP_OTP_PEPPER`: a random value from `openssl rand -base64 48`
+* `APP_SMS_PROVIDER=msg91` with `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` (the template variable must be named `otp`), or
+  `APP_SMS_PROVIDER=twilio` with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`
+
+SMS is paid, and Indian numbers need DLT sender registration first
+([documents](https://msg91.com/help/dlt-registration-in-india/step-by-step-guide-to-implement-dlt-in-sms/required-documents---dlt-registration)).
+A Google account and a phone number are separate logins: someone who has joined with Google keeps using Google.
