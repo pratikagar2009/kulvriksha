@@ -12,17 +12,13 @@ type UnionData = { married: boolean };
 const PersonNode = memo(({ data }: NodeProps<Node<PersonData>>) => {
   const p = data.person;
   const g = p.gender.toLowerCase();
-  const dead = p.living === false;
   const y = years(p);
   return (
-    <div className={`pnode ${g} ${data.isMe ? "me" : ""} ${data.isRoot ? "root" : ""} ${data.selected ? "selected" : ""} ${data.hit ? "hit" : ""} ${dead ? "dead" : ""} ${p.placeholder ? "placeholder" : ""}`}>
+    <div className={`pnode ${g} ${data.isMe ? "me" : ""} ${data.isRoot ? "root" : ""} ${data.selected ? "selected" : ""} ${data.hit ? "hit" : ""} ${p.placeholder ? "placeholder" : ""}`}>
       <Handle type="target" position={Position.Top} />
-      <div className={`avatar ${g} ${dead ? "dead" : ""}`}>
-        {initials(p)}
-        {p.living === true && <span className="dot" title="Living" />}
-      </div>
+      <div className={`avatar ${g}`}>{initials(p)}</div>
       <div style={{ minWidth: 0 }}>
-        <div className="nm">{dead && <span lang="hi">स्व. </span>}{fullName(p)}</div>
+        <div className="nm">{fullName(p)}</div>
         {y && <div className="yrs">{y}</div>}
       </div>
       <Handle type="source" position={Position.Bottom} />

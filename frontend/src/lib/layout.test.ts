@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutTree, NODE_H, NODE_W, type LaidPerson } from "./layout";
+import { fullName, layoutTree, NODE_H, NODE_W, type LaidPerson } from "./layout";
 import type { Person, Tree } from "../api/types";
 
 type Couple = [number, number | null, number[], boolean?];
@@ -109,4 +109,11 @@ describe("straight lines", () => {
     expect(l.at(1).x).toBeGreaterThan(a);
     expect(l.at(1).x).toBeLessThan(b);
   });
+});
+
+it("marks someone who has passed away only by the prefix on their name", () => {
+  const name = { firstName: "Manoj", lastName: "Agarwal" };
+  expect(fullName({ ...name, living: false })).toBe("स्व. Manoj Agarwal");
+  expect(fullName({ ...name, living: true })).toBe("Manoj Agarwal");
+  expect(fullName({ ...name, living: null })).toBe("Manoj Agarwal");
 });

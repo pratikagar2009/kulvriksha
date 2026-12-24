@@ -235,14 +235,15 @@ function spread(widths: number[], wanted: Array<{ x: number; weight: number }>):
   return pools.flatMap((p) => Array<number>(p.count).fill(p.sum / p.weight)).map((x, i) => x + offsets[i]);
 }
 
-export const fullName = (p: { firstName: string; lastName: string | null }) =>
-  [p.firstName, p.lastName].filter(Boolean).join(" ");
+/** The स्व. prefix is the only sign that someone has passed away. */
+export const fullName = (p: { firstName: string; lastName: string | null; living?: boolean | null }) =>
+  [p.living === false && "स्व.", p.firstName, p.lastName].filter(Boolean).join(" ");
 
 export const years = (p: Person) => {
   const b = p.birthDate?.slice(0, 4);
   const d = p.deathDate?.slice(0, 4);
   if (b && d) return `${b} – ${d}`;
-  if (b) return p.living === false ? `${b} – ?` : `b. ${b}`;
+  if (b) return `b. ${b}`;
   if (d) return `d. ${d}`;
   return "";
 };
