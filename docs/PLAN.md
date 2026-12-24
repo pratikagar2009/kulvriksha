@@ -82,11 +82,9 @@ that can be renamed later.
 
 Rather than a plain top-down org chart:
 * **You are centred and highlighted** when you log in. Ancestors sit above, descendants below, spouses beside each other
-  and joined through a small ❤ "union" node that children hang from. This is the classic genealogy layout, and it stays
+  and joined by a straight line with a small ❤ that children hang from. This is the classic genealogy layout, and it stays
   readable when two family trees merge.
-* Every card shows **how that person relates to you in Hindi kinship terms**: Papa, Maa, Chacha/Tau, Chachi/Tai, Bua,
-  Mama, Mausi, Dada, Dadi, Nana, Nani, Bhai, Behen, Bhabhi, Jija, Bhatija, Bhanji, Bahu, Damad, Saas, Sasur… Indian
-  families care which uncle is a *Chacha* and which is a *Mama*, so this matters.
+* Cards show the name and years only. Relationship labels (Papa, Chacha…) were tried and removed as unnecessary.
 * An infinite canvas you can drag, pinch or scroll to zoom, with a minimap, **Fit all** and **Centre on me** buttons, and
   search that flies to any person.
 * Click a card to open the person panel: specs, photos (filtered by permission), quick "Add father / mother / spouse /

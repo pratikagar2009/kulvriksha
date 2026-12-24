@@ -5,7 +5,6 @@ import { api } from "../api/client";
 import { useMe } from "../App";
 import { TreeCanvas } from "../components/TreeCanvas";
 import { PersonPanel } from "../components/PersonPanel";
-import { computeKinship } from "../lib/kinship";
 import { fullName } from "../lib/layout";
 
 export default function TreePage() {
@@ -24,7 +23,6 @@ export default function TreePage() {
 
   useEffect(() => { if (focusParam) { setSelected(focusParam); setNonce((n) => n + 1); } }, [focusParam]);
 
-  const kin = useMemo(() => (tree ? computeKinship(tree, centerId) : new Map()), [tree, centerId]);
   const person = tree?.persons.find((p) => p.id === selected) ?? null;
   const centerPerson = tree?.persons.find((p) => p.id === centerId);
 
@@ -48,7 +46,7 @@ export default function TreePage() {
 
   return (
     <div className="tree-wrap">
-      <TreeCanvas tree={tree} kin={kin} meId={meId} centerId={centerId} selectedId={selected} hitId={hit}
+      <TreeCanvas tree={tree} meId={meId} centerId={centerId} selectedId={selected} hitId={hit}
         focusNonce={nonce} onSelect={(id) => setSelected(id)} />
 
       <div className="tree-tools">
@@ -61,7 +59,7 @@ export default function TreePage() {
               {results.map((p) => (
                 <button key={p.id} onClick={() => focus(p.id)}>
                   <span className="chip-dot" style={{ background: p.gender === "MALE" ? "var(--male)" : p.gender === "FEMALE" ? "var(--female)" : "var(--other)" }} />
-                  {fullName(p)} <span className="muted small">{kin.get(p.id)?.hi || kin.get(p.id)?.en}</span>
+                  {fullName(p)}
                 </button>
               ))}
             </div>
@@ -69,7 +67,7 @@ export default function TreePage() {
         </div>
         {centerId !== meId && centerPerson && (
           <div className="viewing">
-            Viewing as <b>{fullName(centerPerson)}</b>. Relations are shown from their side.
+            Viewing as <b>{fullName(centerPerson)}</b>
             <button className="btn small" onClick={() => center(meId!)}>Back to me</button>
           </div>
         )}
@@ -93,7 +91,7 @@ export default function TreePage() {
       )}
 
       {person && (
-        <PersonPanel key={person.id} person={person} tree={tree} kin={kin.get(person.id)} meId={meId}
+        <PersonPanel key={person.id} person={person} tree={tree} meId={meId}
           onClose={() => setSelected(null)} onCenter={center} onSelect={focus} />
       )}
     </div>

@@ -1,13 +1,12 @@
 import { memo, useEffect, useMemo } from "react";
 import {
-  Background, BackgroundVariant, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow,
-  type Edge, type Node, type NodeProps,
+  BaseEdge, Background, BackgroundVariant, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow,
+  type Edge, type EdgeProps, type Node, type NodeProps,
 } from "@xyflow/react";
 import type { Person, Tree } from "../api/types";
-import type { Kin } from "../lib/kinship";
 import { fullName, initials, layoutTree, NODE_H, NODE_W, UNION_SIZE, years } from "../lib/layout";
 
-type PersonData = { person: Person; kin?: Kin; isMe: boolean; isRoot: boolean; selected: boolean; hit: boolean };
+type PersonData = { person: Person; isMe: boolean; isRoot: boolean; selected: boolean; hit: boolean };
 type UnionData = { married: boolean };
 
 const PersonNode = memo(({ data }: NodeProps<Node<PersonData>>) => {
@@ -16,8 +15,7 @@ const PersonNode = memo(({ data }: NodeProps<Node<PersonData>>) => {
   const dead = p.living === false;
   const y = years(p);
   return (
-    <div className={`pnode ${g} ${data.isMe ? "me" : ""} ${data.isRoot ? "root" : ""} ${data.selected ? "selected" : ""} ${data.hit ? "hit" : ""} ${dead ? "dead" : ""} ${p.placeholder ? "placeholder" : ""}`}
-      title={data.kin?.en}>
+    <div className={`pnode ${g} ${data.isMe ? "me" : ""} ${data.isRoot ? "root" : ""} ${data.selected ? "selected" : ""} ${data.hit ? "hit" : ""} ${dead ? "dead" : ""} ${p.placeholder ? "placeholder" : ""}`}>
       <Handle type="target" position={Position.Top} />
       <div className={`avatar ${g} ${dead ? "dead" : ""}`}>
         {initials(p)}
@@ -25,10 +23,7 @@ const PersonNode = memo(({ data }: NodeProps<Node<PersonData>>) => {
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="nm">{dead && <span lang="hi">स्व. </span>}{fullName(p)}</div>
-        <div className="rel">
-          {data.kin && <b>{data.isMe ? "You" : data.kin.hi || data.kin.en}</b>}
-          {y && <> · {y}</>}
-        </div>
+        {y && <div className="yrs">{y}</div>}
       </div>
       <Handle type="source" position={Position.Bottom} />
     </div>
@@ -43,11 +38,14 @@ const UnionNode = memo(({ data }: NodeProps<Node<UnionData>>) => (
   </div>
 ));
 
+/** Draws the path the layout worked out, rather than letting React Flow route its own. */
+const FamilyEdge = memo(({ data, style }: EdgeProps<Edge<{ path: string }>>) => <BaseEdge path={data!.path} style={style} />);
+
 const nodeTypes = { person: PersonNode, union: UnionNode };
+const edgeTypes = { family: FamilyEdge };
 
 export interface TreeCanvasProps {
   tree: Tree;
-  kin: Map<number, Kin>;
   meId: number | null;
   centerId: number | null;
   selectedId: number | null;
@@ -56,7 +54,7 @@ export interface TreeCanvasProps {
   onSelect: (id: number | null) => void;
 }
 
-function Canvas({ tree, kin, meId, centerId, selectedId, hitId, focusNonce, onSelect }: TreeCanvasProps) {
+function Canvas({ tree, meId, centerId, selectedId, hitId, focusNonce, onSelect }: TreeCanvasProps) {
   const rf = useReactFlow();
   const layout = useMemo(() => layoutTree(tree), [tree]);
 
@@ -64,15 +62,15 @@ function Canvas({ tree, kin, meId, centerId, selectedId, hitId, focusNonce, onSe
     n.kind === "person"
       ? {
           id: n.id, type: "person", position: { x: n.x, y: n.y }, width: NODE_W, height: NODE_H, draggable: false,
-          data: { person: n.person, kin: kin.get(n.person.id), isMe: n.person.id === meId, isRoot: n.person.id === centerId,
+          data: { person: n.person, isMe: n.person.id === meId, isRoot: n.person.id === centerId,
             selected: n.person.id === selectedId, hit: n.person.id === hitId },
         }
       : { id: n.id, type: "union", position: { x: n.x, y: n.y }, width: UNION_SIZE, height: UNION_SIZE, draggable: false, selectable: false, data: { married: n.married } },
-  ), [layout, kin, meId, centerId, selectedId, hitId]);
+  ), [layout, meId, centerId, selectedId, hitId]);
 
   const edges: Edge[] = useMemo(() => layout.edges.map((e) => ({
-    id: e.id, source: e.source, target: e.target, type: "smoothstep", selectable: false,
-    style: e.kind === "toUnion" ? { stroke: "#d98b7e", strokeWidth: 2 } : { stroke: "#b9ad98", strokeWidth: 2 },
+    id: e.id, source: e.source, target: e.target, type: "family", selectable: false, data: { path: e.path },
+    style: e.kind === "couple" ? { stroke: "#d98b7e", strokeWidth: 2 } : { stroke: "#b9ad98", strokeWidth: 2 },
   })), [layout]);
 
   // Fly to the person being focused (me on load, search result, "view as centre").
@@ -87,7 +85,7 @@ function Canvas({ tree, kin, meId, centerId, selectedId, hitId, focusNonce, onSe
 
   return (
     <ReactFlow
-      nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+      nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       onNodeClick={(_, n) => n.type === "person" && onSelect(Number(n.id.slice(1)))}
       onPaneClick={() => onSelect(null)}
       minZoom={0.15} maxZoom={2.2} nodesConnectable={false} panOnScroll={false} zoomOnScroll
