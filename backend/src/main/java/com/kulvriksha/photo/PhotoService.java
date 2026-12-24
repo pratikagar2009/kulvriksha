@@ -81,7 +81,7 @@ public class PhotoService {
             String[] type = sniff(head);
             if (type == null) throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED",
                     "Only JPEG, PNG, WebP, GIF or HEIC images are allowed");
-            String key = storage.save(raw, type[1]);
+            String key = storage.save(raw, type[1], type[0]);
             Photo p = new Photo();
             p.setPersonId(personId);
             p.setUploaderId(u.id());

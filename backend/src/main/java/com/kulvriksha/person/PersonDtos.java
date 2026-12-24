@@ -1,6 +1,7 @@
 package com.kulvriksha.person;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -20,6 +21,7 @@ public final class PersonDtos {
             LocalDate birthDate,
             LocalDate deathDate,
             @Size(max = 20) String phone,
+            @Email @Size(max = 254) String email,
             @Size(max = 120) String profession,
             @Size(max = 200) String education,
             @Size(max = 300) String hobbies,
@@ -29,10 +31,12 @@ public final class PersonDtos {
 
     public record PersonDto(
             Long id, String firstName, String lastName, Gender gender, Boolean living,
-            LocalDate birthDate, LocalDate deathDate, String phone,
+            LocalDate birthDate, LocalDate deathDate, String phone, String email,
             String profession, String education, String hobbies, String city, String bio,
             Map<String, String> details, boolean placeholder, boolean claimed,
-            boolean canEdit, boolean canDelete) {}
+            boolean canEdit, boolean canDelete,
+            /* true when it is what the member signs in with, so nobody can edit it */
+            boolean phoneLocked, boolean emailLocked) {}
 
     public record RelDto(Long id, RelType type, Long fromId, Long toId) {}
 

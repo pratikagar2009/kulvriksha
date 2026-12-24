@@ -15,8 +15,14 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    /** Set for phone sign-in, null for Google sign-in. */
     private String phone;
+
+    /** Verified by Google, lower case. */
+    private String email;
+
+    /** Google's permanent account id. */
+    private String googleSub;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -30,4 +36,9 @@ public class User {
     private Instant createdAt = Instant.now();
 
     private Instant lastLoginAt;
+
+    /** What this member signs in with, for display. */
+    public String login() {
+        return email != null ? email : phone;
+    }
 }

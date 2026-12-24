@@ -29,16 +29,16 @@ public class AdminService {
     private final AuditService audit;
     private final EntityManager em;
 
-    public record UserRow(Long id, String phone, Role role, boolean active, Long personId, String personName,
+    public record UserRow(Long id, String login, Role role, boolean active, Long personId, String personName,
                           Instant createdAt, Instant lastLoginAt) {}
 
     public record UserUpdate(Role role, Boolean active) {}
 
-    public record GrantRow(Long personId, String personName, Long userId, String userName, String userPhone, Instant createdAt) {}
+    public record GrantRow(Long personId, String personName, Long userId, String userName, String userLogin, Instant createdAt) {}
 
     public record GrantRequest(Long personId, Long userId) {}
 
-    public record PersonRow(Long id, String name, Gender gender, Boolean living, String phone, boolean claimed,
+    public record PersonRow(Long id, String name, Gender gender, Boolean living, String email, String phone, boolean claimed,
                             boolean placeholder, Instant createdAt) {}
 
     public record MergeRequest(Long keepId, Long mergeId) {}
@@ -51,7 +51,7 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public List<UserRow> users() {
-        return users.findAll(Sort.by("createdAt")).stream().map(u -> new UserRow(u.getId(), u.getPhone(), u.getRole(),
+        return users.findAll(Sort.by("createdAt")).stream().map(u -> new UserRow(u.getId(), u.login(), u.getRole(),
                 u.isActive(), u.getPersonId(), nameOfUser(u), u.getCreatedAt(), u.getLastLoginAt())).toList();
     }
 
@@ -68,7 +68,7 @@ public class AdminService {
         if (in.active() != null) u.setActive(in.active());
         users.save(u);
         audit.log(actor.id(), "USER_UPDATE", "USER", id, "role=" + u.getRole() + " active=" + u.isActive());
-        return new UserRow(u.getId(), u.getPhone(), u.getRole(), u.isActive(), u.getPersonId(), nameOfUser(u),
+        return new UserRow(u.getId(), u.login(), u.getRole(), u.isActive(), u.getPersonId(), nameOfUser(u),
                 u.getCreatedAt(), u.getLastLoginAt());
     }
 
@@ -77,7 +77,7 @@ public class AdminService {
         return grants.findAll(Sort.by("createdAt")).stream().map(g -> {
             User u = users.findById(g.getUserId()).orElse(null);
             return new GrantRow(g.getPersonId(), persons.findById(g.getPersonId()).map(Person::fullName).orElse("?"),
-                    g.getUserId(), u == null ? "?" : nameOfUser(u), u == null ? "" : u.getPhone(), g.getCreatedAt());
+                    g.getUserId(), u == null ? "?" : nameOfUser(u), u == null ? "" : u.login(), g.getCreatedAt());
         }).toList();
     }
 
@@ -108,7 +108,7 @@ public class AdminService {
                 : persons.searchAll(q.trim().toLowerCase(), PageRequest.of(0, 200));
         Set<Long> claimed = new HashSet<>();
         users.findByPersonIdIn(list.stream().map(Person::getId).toList()).forEach(u -> claimed.add(u.getPersonId()));
-        return list.stream().map(p -> new PersonRow(p.getId(), p.fullName(), p.getGender(), p.getLiving(), p.getPhone(),
+        return list.stream().map(p -> new PersonRow(p.getId(), p.fullName(), p.getGender(), p.getLiving(), p.getEmail(), p.getPhone(),
                 claimed.contains(p.getId()), p.isPlaceholder(), p.getCreatedAt())).toList();
     }
 
@@ -150,11 +150,14 @@ public class AdminService {
         em.createNativeQuery("update link_request set target_person_id = :k where target_person_id = :m")
                 .setParameter("k", k).setParameter("m", m).executeUpdate();
 
-        String dupPhone = dup.getPhone();
+        String dupPhone = dup.getPhone(), dupEmail = dup.getEmail();
         fillBlank(keep, dup);
         dup.setPhone(null);
+        dup.setEmail(null);
         persons.saveAndFlush(dup);
         if (keep.getPhone() == null && dupPhone != null) keep.setPhone(dupPhone);
+        // The joined member's own email must win, since it is what they sign in with.
+        if (dupEmail != null && (keep.getEmail() == null || dupUser.isPresent())) keep.setEmail(dupEmail);
         persons.delete(dup);
         persons.flush();
         persons.save(keep);

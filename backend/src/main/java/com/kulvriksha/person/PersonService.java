@@ -39,15 +39,16 @@ public class PersonService {
 
     // ---------- mapping ----------
 
-    public PersonDto toDto(Person p, boolean canEdit, boolean canDelete, boolean claimed) {
+    public PersonDto toDto(Person p, boolean canEdit, boolean canDelete, User member) {
         return new PersonDto(p.getId(), p.getFirstName(), p.getLastName(), p.getGender(), p.getLiving(),
-                p.getBirthDate(), p.getDeathDate(), canEdit ? p.getPhone() : null,
+                p.getBirthDate(), p.getDeathDate(), canEdit ? p.getPhone() : null, canEdit ? p.getEmail() : null,
                 p.getProfession(), p.getEducation(), p.getHobbies(), p.getCity(), p.getBio(),
-                p.getDetails(), p.isPlaceholder(), claimed, canEdit, canDelete);
+                p.getDetails(), p.isPlaceholder(), member != null, canEdit, canDelete,
+                member != null && member.getPhone() != null, member != null && member.getEmail() != null);
     }
 
     public PersonDto toDto(UserPrincipal u, Person p) {
-        return toDto(p, perms.canEdit(u, p), perms.canDelete(u, p), perms.isClaimed(p.getId()));
+        return toDto(p, perms.canEdit(u, p), perms.canDelete(u, p), users.findByPersonId(p.getId()).orElse(null));
     }
 
     // ---------- tree ----------
@@ -66,11 +67,11 @@ public class PersonService {
         }
         List<Person> list = persons.findAllById(ids);
         Set<Long> editable = perms.editable(u, list, userFamily);
-        Set<Long> claimed = users.findByPersonIdIn(ids).stream().map(User::getPersonId).collect(Collectors.toSet());
+        Map<Long, User> members = users.findByPersonIdIn(ids).stream().collect(Collectors.toMap(User::getPersonId, m -> m));
         List<PersonDto> dtos = list.stream().map(p -> toDto(p, editable.contains(p.getId()),
                 !p.getId().equals(u.personId()) && (u.isAdmin() || (u.role() != Role.VIEWER
-                        && u.id().equals(p.getCreatedBy()) && !claimed.contains(p.getId()))),
-                claimed.contains(p.getId()))).toList();
+                        && u.id().equals(p.getCreatedBy()) && !members.containsKey(p.getId()))),
+                members.get(p.getId()))).toList();
         List<RelDto> relDtos = rels.findTouching(ids).stream()
                 .filter(r -> ids.contains(r.getFromId()) && ids.contains(r.getToId()))
                 .map(r -> new RelDto(r.getId(), r.getType(), r.getFromId(), r.getToId())).toList();
@@ -118,6 +119,19 @@ public class PersonService {
         if (Boolean.TRUE.equals(p.getLiving())) p.setDeathDate(null);
     }
 
+    public static String normalizeEmail(String s) {
+        return s == null || s.isBlank() ? null : s.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** The person already recorded with this email or phone, if any. */
+    private Optional<Person> findByContact(String email, String phone) {
+        Optional<Person> byEmail = email == null ? Optional.empty() : persons.findByEmail(email);
+        Optional<Person> byPhone = phone == null ? Optional.empty() : persons.findByPhone(phone);
+        if (byEmail.isPresent() && byPhone.isPresent() && !byEmail.get().getId().equals(byPhone.get().getId()))
+            throw ApiException.conflict("CONTACT_MISMATCH", "That email and phone number belong to two different people");
+        return byEmail.or(() -> byPhone);
+    }
+
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
@@ -128,7 +142,7 @@ public class PersonService {
         perms.requireEdit(u, p);
         String newPhone = phones.normalizeOptional(in.phone());
         if (!Objects.equals(newPhone, p.getPhone())) {
-            if (perms.isClaimed(p.getId()))
+            if (users.findByPersonId(id).filter(m -> m.getPhone() != null).isPresent())
                 throw ApiException.badRequest("This member logs in with their phone number, so it can't be changed here");
             if (newPhone != null) {
                 persons.findByPhone(newPhone).filter(o -> !o.getId().equals(id)).ifPresent(o -> {
@@ -136,6 +150,14 @@ public class PersonService {
                 });
             }
             p.setPhone(newPhone);
+        }
+        String newEmail = normalizeEmail(in.email());
+        if (!Objects.equals(newEmail, p.getEmail())) {
+            if (users.findByPersonId(id).filter(m -> m.getEmail() != null).isPresent())
+                throw ApiException.badRequest("This member signs in with their Google email, so it can't be changed here");
+            if (newEmail != null && persons.findByEmail(newEmail).isPresent())
+                throw ApiException.conflict("EMAIL_TAKEN", "That email already belongs to another person");
+            p.setEmail(newEmail);
         }
         apply(p, in);
         persons.save(p);
@@ -160,34 +182,34 @@ public class PersonService {
         PersonInput in = req.person();
         if (in == null) throw ApiException.badRequest("Person details are required");
         String phone = phones.normalizeOptional(in.phone());
-        if (phone != null) {
-            Optional<Person> existing = persons.findByPhone(phone);
-            if (existing.isPresent()) {
-                Person target = existing.get();
-                if (perms.canView(u, target.getId())) {
-                    linker.connect(anchorId, target.getId(), req.relation(), req.otherParentId(), u.id());
-                    audit.log(u.id(), "RELATION_ADD", "PERSON", target.getId(), req.relation() + " of " + anchor.fullName());
-                    return new AddRelativeResponse("LINKED", target.getId(), null,
-                            target.fullName() + " is already in your family. Linked them instead of creating a duplicate.");
-                }
-                if (linkRequests.existsByAnchorPersonIdAndTargetPersonIdAndStatus(anchorId, target.getId(), LinkStatus.PENDING))
-                    return new AddRelativeResponse("LINK_REQUESTED", null, null, "A link request is already pending.");
-                LinkRequest lr = new LinkRequest();
-                lr.setRequesterId(u.id());
-                lr.setAnchorPersonId(anchorId);
-                lr.setTargetPersonId(target.getId());
-                lr.setRelation(req.relation());
-                lr.setOtherParentId(req.otherParentId());
-                lr.setMessage(in.firstName() + " " + Objects.toString(in.lastName(), ""));
-                lr = linkRequests.save(lr);
-                audit.log(u.id(), "LINK_REQUEST", "PERSON", target.getId(), "anchor " + anchorId);
-                return new AddRelativeResponse("LINK_REQUESTED", null, lr.getId(),
-                        "This number already belongs to someone in another family tree. We've sent them a request to connect the trees.");
+        String email = normalizeEmail(in.email());
+        Optional<Person> existing = findByContact(email, phone);
+        if (existing.isPresent()) {
+            Person target = existing.get();
+            if (perms.canView(u, target.getId())) {
+                linker.connect(anchorId, target.getId(), req.relation(), req.otherParentId(), u.id());
+                audit.log(u.id(), "RELATION_ADD", "PERSON", target.getId(), req.relation() + " of " + anchor.fullName());
+                return new AddRelativeResponse("LINKED", target.getId(), null,
+                        target.fullName() + " is already in your family. Linked them instead of creating a duplicate.");
             }
+            if (linkRequests.existsByAnchorPersonIdAndTargetPersonIdAndStatus(anchorId, target.getId(), LinkStatus.PENDING))
+                return new AddRelativeResponse("LINK_REQUESTED", null, null, "A link request is already pending.");
+            LinkRequest lr = new LinkRequest();
+            lr.setRequesterId(u.id());
+            lr.setAnchorPersonId(anchorId);
+            lr.setTargetPersonId(target.getId());
+            lr.setRelation(req.relation());
+            lr.setOtherParentId(req.otherParentId());
+            lr.setMessage(in.firstName() + " " + Objects.toString(in.lastName(), ""));
+            lr = linkRequests.save(lr);
+            audit.log(u.id(), "LINK_REQUEST", "PERSON", target.getId(), "anchor " + anchorId);
+            return new AddRelativeResponse("LINK_REQUESTED", null, lr.getId(),
+                    "This person is already in another family tree. We've sent a request to connect the two trees.");
         }
         Person p = new Person();
         apply(p, in);
         p.setPhone(phone);
+        p.setEmail(email);
         p.setCreatedBy(u.id());
         p = persons.save(p);
         linker.connect(anchorId, p.getId(), req.relation(), req.otherParentId(), u.id());

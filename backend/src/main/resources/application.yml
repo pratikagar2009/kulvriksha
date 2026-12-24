@@ -1,5 +1,10 @@
+# Safe-by-default settings, used in production. Secrets have no defaults here: ProductionCheck stops
+# startup if one is missing. Development values live in application-dev.yml.
 server:
-  port: 8080
+  port: ${PORT:8080}
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml
   forward-headers-strategy: framework
   shutdown: graceful
 
@@ -7,9 +12,14 @@ spring:
   application:
     name: kulvriksha
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/kulvriksha}
-    username: ${DB_USER:kulvriksha}
-    password: ${DB_PASSWORD:kulvriksha}
+    url: ${DB_URL:}
+    username: ${DB_USER:}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 5
+      # Hold no idle connections, so a serverless database (Neon) can go to sleep.
+      minimum-idle: 0
+      idle-timeout: 120000
   jpa:
     open-in-view: false
     hibernate:
@@ -34,22 +44,33 @@ management:
         enabled: true
 
 app:
-  jwt-secret: ${APP_JWT_SECRET:dev-only-secret-change-me-in-production-please-0123456789}
+  jwt-secret: ${APP_JWT_SECRET:}
   jwt-ttl-days: ${APP_JWT_TTL_DAYS:14}
-  cookie-secure: ${APP_COOKIE_SECURE:false}
+  cookie-secure: true
+  admin-emails: ${APP_ADMIN_EMAILS:}
   admin-phones: ${APP_ADMIN_PHONES:}
   default-region: ${APP_DEFAULT_REGION:IN}
-  storage-dir: ${APP_STORAGE_DIR:./data/uploads}
+  storage:
+    provider: ${APP_STORAGE_PROVIDER:s3}
+    local-dir: ${APP_STORAGE_DIR:./data/uploads}
+    s3-endpoint: ${S3_ENDPOINT:}
+    s3-region: ${S3_REGION:}
+    s3-bucket: ${S3_BUCKET:}
+    s3-access-key-id: ${S3_ACCESS_KEY_ID:}
+    s3-secret-access-key: ${S3_SECRET_ACCESS_KEY:}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    jwks-uri: https://www.googleapis.com/oauth2/v3/certs
   otp:
-    dev-mode: ${APP_OTP_DEV_MODE:false}
-    pepper: ${APP_OTP_PEPPER:dev-only-pepper}
+    dev-mode: false
+    pepper: ${APP_OTP_PEPPER:}
     ttl-seconds: 300
     max-attempts: 5
     resend-seconds: 30
     max-per-hour: 5
     max-per-ip-hour: 20
   sms:
-    provider: ${APP_SMS_PROVIDER:console}
+    provider: ${APP_SMS_PROVIDER:none} # none = phone sign-in off
     msg91-auth-key: ${MSG91_AUTH_KEY:}
     msg91-template-id: ${MSG91_TEMPLATE_ID:}
     twilio-account-sid: ${TWILIO_ACCOUNT_SID:}

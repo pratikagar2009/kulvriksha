@@ -29,7 +29,7 @@ public class MeController {
     private final PersonService personService;
     private final AuditService audit;
 
-    public record MeResponse(Long userId, String phone, Role role, PersonDto person, boolean pendingProfile) {}
+    public record MeResponse(Long userId, String login, Role role, PersonDto person, boolean pendingProfile) {}
 
     public record OnboardRequest(@NotBlank @Size(max = 80) String firstName, @Size(max = 80) String lastName,
                                  @NotNull Gender gender, boolean startFresh) {}
@@ -45,11 +45,12 @@ public class MeController {
         PersonDto person = u.getPersonId() == null ? null
                 : persons.findById(u.getPersonId()).map(p -> personService.toDto(UserPrincipal.of(u), p)).orElse(null);
         boolean pending = u.getPersonId() == null && claimable(u).isPresent();
-        return new MeResponse(u.getId(), PhoneService.mask(u.getPhone()), u.getRole(), person, pending);
+        return new MeResponse(u.getId(), u.getEmail() != null ? u.getEmail() : PhoneService.mask(u.getPhone()), u.getRole(), person, pending);
     }
 
     private Optional<Person> claimable(User u) {
-        return persons.findByPhone(u.getPhone()).filter(p -> users.findByPersonId(p.getId()).isEmpty());
+        // Only ever match on something the member has proved is theirs.
+        return (u.getEmail() != null ? persons.findByEmail(u.getEmail()) : persons.findByPhone(u.getPhone())).filter(p -> users.findByPersonId(p.getId()).isEmpty());
     }
 
     static String norm(String s) {
@@ -66,7 +67,7 @@ public class MeController {
     }
 
     /**
-     * First login: claim the profile a relative already created with this phone (when the name matches),
+     * First login: claim the profile a relative already created with this email or phone (when the name matches),
      * or start a fresh tree.
      */
     @PostMapping("/onboard")
@@ -79,7 +80,7 @@ public class MeController {
             Person p = candidate.get();
             if (!namesMatch(req.firstName(), req.lastName(), p))
                 throw new ApiException(HttpStatus.CONFLICT, "NAME_MISMATCH",
-                        "Your number was added to a family tree under a different name. "
+                        "You were added to a family tree under a different name. "
                                 + "Enter the name your family used, or start a fresh tree.");
             u.setPersonId(p.getId());
             if (p.getLiving() == null) p.setLiving(true);
@@ -93,7 +94,8 @@ public class MeController {
         p.setLastName(req.lastName() == null ? null : req.lastName().trim());
         p.setGender(req.gender());
         p.setLiving(true);
-        if (candidate.isEmpty() && persons.findByPhone(u.getPhone()).isEmpty()) p.setPhone(u.getPhone());
+        if (u.getEmail() != null && persons.findByEmail(u.getEmail()).isEmpty()) p.setEmail(u.getEmail());
+        if (u.getPhone() != null && persons.findByPhone(u.getPhone()).isEmpty()) p.setPhone(u.getPhone());
         p.setCreatedBy(u.getId());
         p = persons.save(p);
         u.setPersonId(p.getId());

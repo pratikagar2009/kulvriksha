@@ -3,7 +3,7 @@ import { computeKinship } from "./kinship";
 import type { Person, Tree } from "../api/types";
 
 const p = (id: number, firstName: string, gender: Person["gender"]): Person => ({
-  id, firstName, lastName: "Agarwal", gender, living: true, birthDate: null, deathDate: null, phone: null,
+  id, firstName, lastName: "Agarwal", gender, living: true, birthDate: null, deathDate: null, phone: null, email: null, phoneLocked: false, emailLocked: false,
   profession: null, education: null, hobbies: null, city: null, bio: null, details: {}, placeholder: false,
   claimed: false, canEdit: false, canDelete: false,
 });

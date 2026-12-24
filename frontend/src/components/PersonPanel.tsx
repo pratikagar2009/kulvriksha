@@ -96,7 +96,7 @@ export function PersonPanel({ person, tree, kin, meId, onClose, onCenter, onSele
           {person.id === meId ? "You" : kin ? `${kin.hi ? kin.hi + " · " : ""}${kin.en}` : ""}
           {years(person) && ` · ${years(person)}`}{status && ` · ${status}`}
         </div>
-        <div className="sub small" style={{ opacity: .8 }}>{person.claimed ? "✓ Has joined Kulvriksha" : person.phone ? "Can join with their number" : ""}</div>
+        <div className="sub small" style={{ opacity: .8 }}>{person.claimed ? "✓ Has joined Kulvriksha" : person.email ? "Can join with their Google email" : ""}</div>
       </div>
       <div className="tabs" role="tablist">
         <button className={tab === "about" ? "on" : ""} onClick={() => setTab("about")}>About</button>
@@ -107,7 +107,7 @@ export function PersonPanel({ person, tree, kin, meId, onClose, onCenter, onSele
 
       {tab === "about" && (editing ? (
         <div className="sec">
-          <PersonForm initial={person} phoneLocked={person.claimed} onSubmit={(p) => update.mutate(p)} onCancel={() => setEditing(false)} busy={update.isPending} />
+          <PersonForm initial={person} phoneLocked={person.phoneLocked} emailLocked={person.emailLocked} onSubmit={(p) => update.mutate(p)} onCancel={() => setEditing(false)} busy={update.isPending} />
         </div>
       ) : (
         <>
@@ -174,7 +174,7 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
           {ADD_OPTIONS.map((o) => <button key={o.key} className={`chip ${o.gender.toLowerCase()}`} onClick={() => { setOption(o); setErr(""); }}>+ {o.label}</button>)}
         </div>
         <p className="muted small" style={{ marginTop: 14 }}>
-          Tip: if you add their mobile number, they can log in and see this tree with themselves at the centre. If that number already belongs to
+          Tip: if you add their Google email, they can log in and see this tree with themselves at the centre. If that email or number already belongs to
           someone in another family tree, we send them a request to connect the two trees.
         </p>
       </div>

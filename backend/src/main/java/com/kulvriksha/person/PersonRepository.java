@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface PersonRepository extends JpaRepository<Person, Long> {
     Optional<Person> findByPhone(String phone);
 
+    Optional<Person> findByEmail(String email);
+
     @Query("""
             select p from Person p
             where lower(concat(p.firstName, ' ', coalesce(p.lastName, ''))) like lower(concat('%', :q, '%'))

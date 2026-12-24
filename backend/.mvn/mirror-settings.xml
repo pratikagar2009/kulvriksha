@@ -1,0 +1,11 @@
+<settings>
+  <mirrors>
+    <!-- Google's mirror of Maven Central. The Docker build falls back to it when Central refuses
+         the build server (HTTP 429). The id stays "central" so files already fetched are reused. -->
+    <mirror>
+      <id>central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central-asia.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>

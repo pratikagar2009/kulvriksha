@@ -50,7 +50,7 @@ export default function RequestsPage() {
       <div className="page-inner">
         <h1>Tree link requests</h1>
         <p className="muted" style={{ marginTop: -8, marginBottom: 22 }}>
-          When someone in another family tree adds a relative with a phone number that's already in your tree, the trees don't merge until
+          When someone in another family tree adds a relative with an email or phone number that's already in your tree, the trees don't merge until
           that person's profile owner approves.
         </p>
         {isLoading ? <p className="muted">Loading…</p> : (

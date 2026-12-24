@@ -17,7 +17,7 @@ export function GenderPicker({ value, onChange }: { value: Gender; onChange: (g:
 const empty: PersonInput = { firstName: "", lastName: "", gender: "MALE", living: true, details: {} };
 
 export function PersonForm({
-  initial, onSubmit, onCancel, submitLabel = "Save", busy, error, phoneLocked, children,
+  initial, onSubmit, onCancel, submitLabel = "Save", busy, error, phoneLocked, emailLocked, children,
 }: {
   initial?: Partial<PersonInput>;
   onSubmit: (p: PersonInput) => void;
@@ -26,6 +26,7 @@ export function PersonForm({
   busy?: boolean;
   error?: string;
   phoneLocked?: boolean;
+  emailLocked?: boolean;
   children?: React.ReactNode;
 }) {
   const [p, setP] = useState<PersonInput>({ ...empty, ...initial, details: { ...(initial?.details ?? {}) } });
@@ -39,7 +40,7 @@ export function PersonForm({
     details.forEach(([k, v]) => { if (k.trim() && v.trim()) d[k.trim()] = v.trim(); });
     const clean = (s?: string | null) => (s && s.trim() ? s.trim() : null);
     onSubmit({
-      ...p, lastName: clean(p.lastName), phone: clean(p.phone), profession: clean(p.profession), education: clean(p.education),
+      ...p, lastName: clean(p.lastName), phone: clean(p.phone), email: clean(p.email), profession: clean(p.profession), education: clean(p.education),
       hobbies: clean(p.hobbies), city: clean(p.city), bio: clean(p.bio), birthDate: p.birthDate || null,
       deathDate: p.living === false ? p.deathDate || null : null, details: d,
     });
@@ -66,7 +67,12 @@ export function PersonForm({
         {p.living === false && <div className="field"><label>Passed away</label><input type="date" className="input" value={p.deathDate ?? ""} onChange={(e) => set("deathDate", e.target.value)} /></div>}
       </div>
       <div className="field">
-        <label>Mobile number {phoneLocked ? "(their login, can't be changed)" : "(optional; lets them log in)"}</label>
+        <label>Google email {emailLocked ? "(their login, can't be changed)" : "(optional; lets them log in)"}</label>
+        <input className="input" type="email" placeholder="name@gmail.com" value={p.email ?? ""} disabled={emailLocked} maxLength={254}
+          onChange={(e) => set("email", e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Mobile number {phoneLocked ? "(their login, can't be changed)" : "(optional)"}</label>
         <input className="input" inputMode="tel" placeholder="+91 98765 43210" value={p.phone ?? ""} disabled={phoneLocked}
           onChange={(e) => set("phone", e.target.value)} />
       </div>

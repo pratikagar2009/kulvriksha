@@ -1,24 +1,33 @@
 name: CI
 
+# Render deploys main by itself once these checks pass (see render.yaml).
 on:
-  pull_request:
   push:
-    branches-ignore: [main]
-  workflow_call:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults: { run: { working-directory: backend } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21", cache: maven }
-      - name: Build & test (Testcontainers Postgres)
-        run: ./mvnw -B verify
+      - run: ./mvnw -B -ntp verify
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults: { run: { working-directory: frontend } }
     steps:
       - uses: actions/checkout@v4
@@ -27,3 +36,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the production image against Postgres and S3-style storage
+        run: bash scripts/smoke.sh

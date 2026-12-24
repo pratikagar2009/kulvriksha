@@ -39,7 +39,7 @@ export default function OnboardingPage() {
           {me?.pendingProfile ? (
             <>
               <h2>Your family is waiting 🌳</h2>
-              <p className="lead">A relative has already added your number to their family tree. Enter your name as your family knows you, and we'll put you in your place in the tree.</p>
+              <p className="lead">A relative has already added you to their family tree. Enter your name as your family knows you, and we'll put you in your place in the tree.</p>
             </>
           ) : (
             <>
@@ -59,7 +59,7 @@ export default function OnboardingPage() {
               Start a fresh tree instead
             </button>
           )}
-          <p className="muted small" style={{ marginTop: 22 }}>Signed in as {me?.phone}. <a href="#" onClick={(e) => { e.preventDefault(); logout(); }}>Use another number</a></p>
+          <p className="muted small" style={{ marginTop: 22 }}>Signed in as {me?.login}. <a href="#" onClick={(e) => { e.preventDefault(); logout(); }}>Use another account</a></p>
         </form>
       </section>
     </div>
