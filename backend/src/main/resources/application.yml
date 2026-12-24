@@ -1,0 +1,61 @@
+server:
+  port: 8080
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+spring:
+  application:
+    name: kulvriksha
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kulvriksha}
+    username: ${DB_USER:kulvriksha}
+    password: ${DB_PASSWORD:kulvriksha}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  jwt-secret: ${APP_JWT_SECRET:dev-only-secret-change-me-in-production-please-0123456789}
+  jwt-ttl-days: ${APP_JWT_TTL_DAYS:14}
+  cookie-secure: ${APP_COOKIE_SECURE:false}
+  admin-phones: ${APP_ADMIN_PHONES:}
+  default-region: ${APP_DEFAULT_REGION:IN}
+  storage-dir: ${APP_STORAGE_DIR:./data/uploads}
+  otp:
+    dev-mode: ${APP_OTP_DEV_MODE:false}
+    pepper: ${APP_OTP_PEPPER:dev-only-pepper}
+    ttl-seconds: 300
+    max-attempts: 5
+    resend-seconds: 30
+    max-per-hour: 5
+    max-per-ip-hour: 20
+  sms:
+    provider: ${APP_SMS_PROVIDER:console}
+    msg91-auth-key: ${MSG91_AUTH_KEY:}
+    msg91-template-id: ${MSG91_TEMPLATE_ID:}
+    twilio-account-sid: ${TWILIO_ACCOUNT_SID:}
+    twilio-auth-token: ${TWILIO_AUTH_TOKEN:}
+    twilio-from: ${TWILIO_FROM:}
+  seed:
+    demo: ${APP_SEED_DEMO:false}
+    owner-phone: ${APP_SEED_OWNER_PHONE:+919876543210}
+    owner-name: ${APP_SEED_OWNER_NAME:Pratik Agarwal}

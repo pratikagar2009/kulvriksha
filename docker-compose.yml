@@ -1,0 +1,41 @@
+# Local full stack: http://localhost:3000
+# Dev mode: OTP is shown on the login screen and printed in backend logs. Demo family is seeded.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kulvriksha
+      POSTGRES_USER: kulvriksha
+      POSTGRES_PASSWORD: kulvriksha
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kulvriksha"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/kulvriksha
+      DB_USER: kulvriksha
+      DB_PASSWORD: kulvriksha
+      APP_OTP_DEV_MODE: "true"
+      APP_SMS_PROVIDER: console
+      APP_ADMIN_PHONES: "+919876543210"
+      APP_SEED_DEMO: "true"
+      APP_SEED_OWNER_PHONE: "+919876543210"
+      APP_SEED_OWNER_NAME: "Pratik Agarwal"
+    ports: ["8080:8080"]
+    volumes: [uploads:/data/uploads]
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["3000:80"]
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>कुलवृक्ष · Kulvriksha — UI demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --font: Optima, "Optima Nova", Candara, "Segoe UI", "Noto Sans", sans-serif;
+    --deva: "Tiro Devanagari Hindi", "Noto Serif Devanagari", serif;
+    --male: #0f9d9a; --male-soft: #e3f4f3;
+    --female: #ff7f6e; --female-soft: #fff0ed;
+    --other: #7a869a;
+    --ink: #1f2a2e; --muted: #6b7a80; --bg: #faf7f2; --card: #ffffff; --line: #c9bfae;
+    --gold: #e0a526; --living: #2fb36b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); background: var(--bg); }
+  header { height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 24px; background: #fffdf9; border-bottom: 1px solid #ece4d6; position: relative; z-index: 5; }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand .hi { font-family: var(--deva); font-size: 30px; color: #7a3e12; line-height: 1; }
+  .brand .en { font-size: 13px; letter-spacing: .28em; text-transform: uppercase; color: var(--muted); }
+  nav a { margin-right: 18px; color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a.active { color: var(--ink); border-bottom: 2px solid var(--gold); padding-bottom: 4px; }
+  .search { margin-left: auto; padding: 8px 14px; border: 1px solid #e2d8c6; border-radius: 999px; width: 240px; font-family: var(--font); background: #fff; }
+  .avatar-me { width: 36px; height: 36px; border-radius: 50%; background: var(--male); color: #fff; display: grid; place-items: center; font-weight: 600; }
+  #stage { position: absolute; top: 64px; left: 0; right: 0; bottom: 0; overflow: hidden; cursor: grab;
+    background-image: radial-gradient(#e6dccb 1px, transparent 1px); background-size: 22px 22px; }
+  #stage.drag { cursor: grabbing; }
+  #world { position: absolute; transform-origin: 0 0; }
+  svg.edges { position: absolute; overflow: visible; pointer-events: none; }
+  .node { position: absolute; width: 180px; height: 74px; border-radius: 14px; background: var(--card); box-shadow: 0 2px 10px rgba(60,40,10,.08);
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; border: 2px solid transparent; transition: transform .15s, box-shadow .15s; user-select: none; }
+  .node:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(60,40,10,.14); }
+  .node.male { border-left: 6px solid var(--male); background: linear-gradient(90deg, var(--male-soft), #fff 60%); }
+  .node.female { border-left: 6px solid var(--female); background: linear-gradient(90deg, var(--female-soft), #fff 60%); }
+  .node.other { border-left: 6px solid var(--other); }
+  .node.me { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .node.dead { filter: saturate(.55); }
+  .pic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex-shrink: 0; position: relative; }
+  .male .pic { background: var(--male); } .female .pic { background: var(--female); } .other .pic { background: var(--other); }
+  .dead .pic { box-shadow: 0 0 0 3px #f6b73c, 0 0 0 5px #ef8a17; } /* marigold garland */
+  .living-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%; background: var(--living); border: 2px solid #fff; }
+  .nm { font-size: 14.5px; font-weight: 600; line-height: 1.2; }
+  .rel { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .rel b { color: #a0581c; font-weight: 600; }
+  .union { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; color: #e25b4a; font-size: 13px; display: grid; place-items: center; }
+  .controls { position: absolute; left: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 6px; z-index: 4; }
+  .controls button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid #e2d8c6; background: #fff; font-size: 18px; cursor: pointer; }
+  .legend { position: absolute; left: 76px; bottom: 20px; background: #fff; border: 1px solid #ece4d6; border-radius: 12px; padding: 10px 14px; font-size: 13px; display: flex; gap: 16px; align-items: center; z-index: 4; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .drawer { position: absolute; top: 64px; right: 0; bottom: 0; width: 380px; background: #fffdf9; border-left: 1px solid #ece4d6; box-shadow: -10px 0 30px rgba(0,0,0,.06);
+    transform: translateX(100%); transition: transform .25s; z-index: 6; overflow-y: auto; }
+  .drawer.open { transform: none; }
+  .dh { padding: 22px; color: #fff; position: relative; }
+  .dh.male { background: linear-gradient(135deg, #0f9d9a, #0b7a78); } .dh.female { background: linear-gradient(135deg, #ff8c7c, #f0624f); }
+  .dh .big { font-size: 22px; font-weight: 600; } .dh .sub { opacity: .9; margin-top: 4px; font-size: 14px; }
+  .dh .x { position: absolute; top: 14px; right: 16px; background: rgba(255,255,255,.2); border: 0; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
+  .sec { padding: 16px 22px; border-bottom: 1px solid #f0e9dc; }
+  .sec h4 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 100px 1fr; gap: 6px 10px; font-size: 14px; } .kv span:nth-child(odd) { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px dashed #d4c6ad; background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: var(--font); }
+  .chip:hover { border-style: solid; border-color: var(--gold); }
+  .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ph { aspect-ratio: 1; border-radius: 10px; background: linear-gradient(135deg, #f3e7d3, #e9d6b5); display: grid; place-items: center; font-size: 22px; position: relative; }
+  .ph small { position: absolute; bottom: 4px; left: 4px; font-size: 10px; background: rgba(0,0,0,.55); color: #fff; border-radius: 6px; padding: 1px 6px; }
+  .btn { font-family: var(--font); background: var(--ink); color: #fff; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-size: 14px; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid #d9cdb8; }
+  .banner { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid #f0d9a8; border-radius: 12px; padding: 8px 16px; font-size: 13px; color: #7a5a12; z-index: 4; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="hi">कुलवृक्ष</span><span class="en">Kulvriksha</span></div>
+  <nav><a class="active" href="#">Tree</a><a href="#">Requests <sup>1</sup></a><a href="#">Admin</a></nav>
+  <input class="search" placeholder="Search family…" id="search" />
+  <div class="avatar-me">PA</div>
+</header>
+
+<div id="stage"><div id="world"><svg class="edges" id="edges" width="1" height="1"></svg></div></div>
+<div class="banner">UI demo · mock data · drag to pan · scroll to zoom · click a person</div>
+<div class="controls">
+  <button title="Zoom in" onclick="zoomBy(1.2)">＋</button>
+  <button title="Zoom out" onclick="zoomBy(1/1.2)">－</button>
+  <button title="Centre on me" onclick="centerOn('pratik')">◎</button>
+  <button title="Fit all" onclick="fitAll()">⤢</button>
+</div>
+<div class="legend">
+  <span><i class="sw" style="background:var(--male)"></i>Male</span>
+  <span><i class="sw" style="background:var(--female)"></i>Female</span>
+  <span><i class="sw" style="background:var(--living);border-radius:50%"></i>Living</span>
+  <span><i class="sw" style="background:#f6b73c;border-radius:50%;box-shadow:0 0 0 2px #ef8a17"></i>स्व. / Late</span>
+</div>
+
+<aside class="drawer" id="drawer"></aside>
+
+<script>
+const P = {
+  dadaji:   { n: "Dadaji Agarwal", g: "male", rel: "Dada", x: 560, y: 0, living: null },
+  dadiji:   { n: "Dadiji Agarwal", g: "female", rel: "Dadi", x: 780, y: 0, living: null },
+  sanjay:   { n: "Sanjay Agarwal", g: "male", rel: "Chacha / Tau", x: 80, y: 190 },
+  anju:     { n: "Anju Agarwal", g: "female", rel: "Chachi / Tai", x: 290, y: 190 },
+  manoj:    { n: "Manoj Agarwal", g: "male", rel: "Papa", x: 560, y: 190, living: false, years: "1960 – 2019", prof: "Businessman" },
+  santosh:  { n: "Santosh Agarwal", g: "female", rel: "Maa", x: 780, y: 190 },
+  vishnu:   { n: "Vishnu Agarwal", g: "male", rel: "Chacha / Tau", x: 1050, y: 190 },
+  kanu:     { n: "Kanupriya Vijayvargiya", g: "female", rel: "Chachi / Tai", x: 1260, y: 190 },
+  pratik:   { n: "Pratik Agarwal", g: "male", rel: "You", x: 450, y: 380, me: true, prof: "Software Engineer", hobbies: "Travel, Photography", school: "—" },
+  priya:    { n: "Priya Agarwal", g: "female", rel: "Behen", x: 670, y: 380 },
+  piyush:   { n: "Piyush Agarwal", g: "male", rel: "Bhai", x: 890, y: 380 },
+  siddh:    { n: "Siddhartha Agarwal", g: "male", rel: "Cousin (Bhai)", x: 1155, y: 380 },
+};
+const couples = [["dadaji","dadiji"],["sanjay","anju"],["manoj","santosh"],["vishnu","kanu"]];
+const kids = { "dadaji|dadiji": ["sanjay","manoj","vishnu"], "manoj|santosh": ["pratik","priya","piyush"], "vishnu|kanu": ["siddh"] };
+const W = 180, H = 74;
+
+const world = document.getElementById("world"), svg = document.getElementById("edges");
+let tx = 0, ty = 0, sc = 1;
+function apply() { world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; }
+
+function initials(n) { return n.split(" ").map(s => s[0]).slice(0, 2).join(""); }
+for (const [id, p] of Object.entries(P)) {
+  const el = document.createElement("div");
+  el.className = `node ${p.g} ${p.me ? "me" : ""} ${p.living === false ? "dead" : ""}`;
+  el.style.left = p.x + "px"; el.style.top = p.y + "px";
+  el.innerHTML = `<div class="pic">${initials(p.n)}${p.living !== false && p.living !== null ? '<span class="living-dot"></span>' : ""}</div>
+    <div><div class="nm">${p.living === false ? "स्व. " : ""}${p.n}</div><div class="rel"><b>${p.rel}</b>${p.years ? " · " + p.years : ""}</div></div>`;
+  el.onclick = e => { e.stopPropagation(); openDrawer(id); };
+  world.appendChild(el);
+}
+let paths = "";
+for (const [a, b] of couples) {
+  const A = P[a], B = P[b];
+  const ux = (A.x + W + B.x) / 2, uy = A.y + H / 2;
+  paths += `<path d="M${A.x + W} ${uy} H${B.x}" stroke="#d98b7e" stroke-width="2" fill="none" stroke-dasharray="4 4"/>`;
+  const u = document.createElement("div"); u.className = "union"; u.style.left = ux + "px"; u.style.top = uy + "px"; u.textContent = "❤"; world.appendChild(u);
+  for (const c of kids[a + "|" + b] || []) {
+    const C = P[c], cx = C.x + W / 2, midY = A.y + H + (C.y - A.y - H) / 2;
+    paths += `<path d="M${ux} ${uy + 8} V${midY} H${cx} V${C.y}" stroke="var(--line)" stroke-width="2" fill="none" stroke-linejoin="round"/>`;
+  }
+}
+svg.innerHTML = paths;
+
+// pan & zoom
+const stage = document.getElementById("stage");
+let drag = null;
+stage.addEventListener("pointerdown", e => { drag = { x: e.clientX - tx, y: e.clientY - ty }; stage.classList.add("drag"); });
+window.addEventListener("pointermove", e => { if (drag) { tx = e.clientX - drag.x; ty = e.clientY - drag.y; apply(); } });
+window.addEventListener("pointerup", () => { drag = null; stage.classList.remove("drag"); });
+stage.addEventListener("wheel", e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.1 : 1 / 1.1; zoomAt(e.clientX, e.clientY - 64, f); }, { passive: false });
+function zoomAt(cx, cy, f) { const ns = Math.min(2.5, Math.max(.3, sc * f)); tx = cx - (cx - tx) * ns / sc; ty = cy - (cy - ty) * ns / sc; sc = ns; apply(); }
+function zoomBy(f) { zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, f); }
+function centerOn(id) { const p = P[id]; sc = 1; tx = stage.clientWidth / 2 - (p.x + W / 2); ty = stage.clientHeight / 2 - (p.y + H / 2); world.style.transition = "transform .4s"; apply(); setTimeout(() => world.style.transition = "", 400); }
+function fitAll() { const xs = Object.values(P).map(p => p.x), ys = Object.values(P).map(p => p.y);
+  const w = Math.max(...xs) + W - Math.min(...xs), h = Math.max(...ys) + H - Math.min(...ys);
+  sc = Math.min(stage.clientWidth / (w + 120), stage.clientHeight / (h + 120), 1.2);
+  tx = (stage.clientWidth - w * sc) / 2 - Math.min(...xs) * sc; ty = (stage.clientHeight - h * sc) / 2 - Math.min(...ys) * sc; apply(); }
+
+document.getElementById("search").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const q = e.target.value.toLowerCase(); const hit = Object.entries(P).find(([, p]) => p.n.toLowerCase().includes(q));
+  if (hit) { centerOn(hit[0]); openDrawer(hit[0]); }
+});
+
+function openDrawer(id) {
+  const p = P[id], d = document.getElementById("drawer");
+  d.innerHTML = `
+    <div class="dh ${p.g}"><button class="x" onclick="document.getElementById('drawer').classList.remove('open')">✕</button>
+      <div class="big">${p.living === false ? "स्व. " : ""}${p.n}</div>
+      <div class="sub">${p.rel}${p.years ? " · " + p.years : ""}${p.living === false ? " · In loving memory 🪔" : p.living === null ? "" : " · Living"}</div></div>
+    <div class="sec"><h4>About</h4><div class="kv">
+      <span>Profession</span><span>${p.prof || "—"}</span><span>Hobbies</span><span>${p.hobbies || "—"}</span>
+      <span>School</span><span>${p.school || "—"}</span><span>City</span><span>Jaipur</span></div></div>
+    <div class="sec"><h4>Add relative</h4><div class="chips">
+      ${["Father","Mother","Spouse","Son","Daughter","Brother","Sister"].map(r => `<button class="chip">+ ${r}</button>`).join("")}</div></div>
+    <div class="sec"><h4>Photos · visible to you</h4><div class="photos">
+      <div class="ph">🏞<small>Family</small></div><div class="ph">🎉<small>Selected</small></div><div class="ph">🪔<small>Family</small></div>
+      <div class="ph">👨‍👩‍👧<small>Only me</small></div></div>
+      <p style="font-size:12px;color:var(--muted)">The uploader decides who sees each photo: Family · Selected relatives · Only me.</p>
+      <button class="btn ghost">Upload photo</button></div>
+    <div class="sec" style="display:flex;gap:8px"><button class="btn" onclick="centerOn('${id}')">View as centre</button><button class="btn ghost">Edit</button></div>`;
+  d.classList.add("open");
+}
+stage.addEventListener("click", () => document.getElementById("drawer").classList.remove("open"));
+setTimeout(() => centerOn("pratik"), 50);
+</script>
+</body>
+</html>
