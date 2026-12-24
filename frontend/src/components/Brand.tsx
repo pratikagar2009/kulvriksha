@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 export function Brand({ big = false }: { big?: boolean }) {
   return (
     <Link to="/" className={`brand ${big ? "big" : ""}`} aria-label="Kulvriksha home">
-      <span className="hi" lang="hi">कुलवृक्ष</span>
       <span className="en">Kulvriksha</span>
+      <span className="hi" lang="hi">कुलवृक्ष</span>
     </Link>
   );
 }

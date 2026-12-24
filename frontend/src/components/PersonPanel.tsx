@@ -2,7 +2,6 @@ import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import type { Gender, Person, PersonInput, Relation, Tree } from "../api/types";
-import type { Kin } from "../lib/kinship";
 import { fullName, years } from "../lib/layout";
 import { PersonForm } from "./PersonForm";
 import { PhotosTab } from "./PhotosTab";
@@ -19,8 +18,8 @@ const ADD_OPTIONS: AddOption[] = [
   { key: "sister", label: "Sister", relation: "SIBLING", gender: "FEMALE" },
 ];
 
-export function PersonPanel({ person, tree, kin, meId, onClose, onCenter, onSelect }: {
-  person: Person; tree: Tree; kin?: Kin; meId: number | null;
+export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }: {
+  person: Person; tree: Tree; meId: number | null;
   onClose: () => void; onCenter: (id: number) => void; onSelect: (id: number) => void;
 }) {
   const qc = useQueryClient();
@@ -93,8 +92,7 @@ export function PersonPanel({ person, tree, kin, meId, onClose, onCenter, onSele
         <button className="x" onClick={onClose} aria-label="Close">✕</button>
         <div className="big">{person.living === false && <span lang="hi">स्व. </span>}{fullName(person)}</div>
         <div className="sub">
-          {person.id === meId ? "You" : kin ? `${kin.hi ? kin.hi + " · " : ""}${kin.en}` : ""}
-          {years(person) && ` · ${years(person)}`}{status && ` · ${status}`}
+          {[years(person), status].filter(Boolean).join(" · ")}
         </div>
         <div className="sub small" style={{ opacity: .8 }}>{person.claimed ? "✓ Has joined Kulvriksha" : person.email ? "Can join with their Google email" : ""}</div>
       </div>

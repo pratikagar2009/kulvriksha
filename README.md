@@ -4,7 +4,7 @@ A private family-lineage website. Sign in with Google, and your whole family tre
 centre**. Relatives you add with a Google email can log in and see the same tree centred on themselves. Trees built by
 different relatives join through approved link requests.
 
-* **Frontend:** React 19 + TypeScript + Vite, React Flow canvas (drag, zoom, minimap), Hindi kinship labels
+* **Frontend:** React 19 + TypeScript + Vite, React Flow canvas (drag, zoom, minimap)
 * **Backend:** Java 21, Spring Boot 3.5, Maven, Spring Security (JWT in an httpOnly cookie), Flyway
 * **Database:** PostgreSQL 16
 * **Deploy:** one Docker image on Render, Postgres on Neon, photos in S3-compatible storage; GitHub Actions for CI
