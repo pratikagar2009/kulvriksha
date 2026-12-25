@@ -46,7 +46,12 @@ public final class PersonDtos {
             @NotNull Relation relation,
             @Valid PersonInput person,
             Long existingPersonId,
-            Long otherParentId) {}
+            Long otherParentId,
+            /* children with one recorded parent who should get the new person as their second */
+            @Size(max = 50) List<Long> alsoParentOf) {}
+
+    /** "This card is the same person as whoever has this email or phone number." */
+    public record SameAsRequest(@Size(max = 254) String email, @Size(max = 20) String phone) {}
 
     public record AddRelativeResponse(String status, Long personId, Long linkRequestId, String message) {}
 

@@ -140,7 +140,8 @@ The `dev` profile shows the OTP on screen, so you can test without SMS. **Never 
 * All people live in **one global graph**. "Your tree" is your connected component.
 * Your cousin builds their side from their own account. When they add a relative **with an email or phone number already in the
   system** (say, yours), the backend doesn't create a duplicate: it raises a **link request**. Once you approve it, the
-  relationship edge is created, both components join, and both of you see the combined tree.
+  relationship edge is created, both components join, and both of you see the combined tree. Adding the email to an existing
+  card asks the same question ("is it the same person?"), and approval merges the two cards.
 * Admins can also **merge duplicates** (two records for the same grandfather): all relationships, photos and grants move to
   the surviving record.
 

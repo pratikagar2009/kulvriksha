@@ -1,6 +1,6 @@
 export type Gender = "MALE" | "FEMALE" | "OTHER";
 export type Role = "ADMIN" | "EDITOR" | "MEMBER" | "VIEWER";
-export type Relation = "PARENT" | "CHILD" | "SPOUSE" | "SIBLING";
+export type Relation = "PARENT" | "CHILD" | "SPOUSE" | "SIBLING" | "SAME";
 export type Visibility = "FAMILY" | "SELECTED" | "ONLY_ME";
 
 export interface Person {

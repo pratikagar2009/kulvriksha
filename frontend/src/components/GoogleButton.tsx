@@ -37,7 +37,7 @@ export function GoogleButton({ clientId, onCredential }: { clientId: string; onC
       const id = window.google!.accounts.id;
       id.initialize({ client_id: clientId, callback: (r) => callback.current(r.credential) });
       box.current.replaceChildren();
-      id.renderButton(box.current, { theme: "outline", size: "large", text: "continue_with", shape: "pill", width: 320 });
+      id.renderButton(box.current, { theme: "outline", size: "large", text: "continue_with", shape: "pill", width: Math.min(320, box.current.clientWidth || 320) });
     }).catch(() => !gone && setFailed(true));
     return () => { gone = true; };
   }, [clientId]);

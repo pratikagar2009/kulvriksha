@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useMe } from "../App";
 import { TreeCanvas } from "../components/TreeCanvas";
@@ -21,7 +21,9 @@ export default function TreePage() {
   const [nonce, setNonce] = useState(0);
   const [q, setQ] = useState("");
 
-  useEffect(() => { if (focusParam) { setSelected(focusParam); setNonce((n) => n + 1); } }, [focusParam]);
+  // Runs on every navigation, so "My profile" and "Centre tree on me" work even when the address stays the same.
+  const { key } = useLocation();
+  useEffect(() => { setSelected(focusParam); setNonce((n) => n + 1); }, [key, focusParam]);
 
   const person = tree?.persons.find((p) => p.id === selected) ?? null;
   const centerPerson = tree?.persons.find((p) => p.id === centerId);
@@ -31,6 +33,17 @@ export default function TreePage() {
     if (!n || !tree) return [];
     return tree.persons.filter((p) => fullName(p).toLowerCase().includes(n)).slice(0, 8);
   }, [q, tree]);
+
+  // Requests that connect trees: easy to miss on their own page, so show them here too.
+  const qc = useQueryClient();
+  const { data: requests } = useQuery({ queryKey: ["link-requests"], queryFn: api.linkRequests, refetchInterval: 30_000 });
+  const incoming = (requests ?? []).filter((r) => r.canResolve && !r.outgoing);
+  const waiting = (requests ?? []).filter((r) => r.outgoing && r.status === "PENDING").length;
+  const lastWaiting = useRef(waiting);
+  useEffect(() => {
+    if (waiting < lastWaiting.current) qc.invalidateQueries({ queryKey: ["tree"] }); // someone answered
+    lastWaiting.current = waiting;
+  }, [waiting, qc]);
 
   const focus = (id: number) => { setSelected(id); setHit(id); setQ(""); setNonce((n) => n + 1); setTimeout(() => setHit(null), 3600); };
   const center = (id: number) => {
@@ -67,12 +80,20 @@ export default function TreePage() {
         </div>
         {centerId !== meId && centerPerson && (
           <div className="viewing">
-            Viewing as <b>{fullName(centerPerson)}</b>
+            <span>Viewing as <b>{fullName(centerPerson)}</b></span>
             <button className="btn small" onClick={() => center(meId!)}>Back to me</button>
           </div>
         )}
         {centerId === meId && (
-          <button className="btn small ghost" style={{ background: "#fff" }} onClick={() => { setSelected(null); setNonce((n) => n + 1); }}>◎ Centre on me</button>
+          <button className="btn small ghost centre-me" aria-label="Centre on me" onClick={() => { setSelected(null); setNonce((n) => n + 1); }}>◎<span>Centre on me</span></button>
+        )}
+        {(incoming.length > 0 || waiting > 0) && (
+          <div className="viewing">
+            <span>{incoming.length === 1 ? <><b>{incoming[0].requesterName}</b> wants to connect a family tree with yours</>
+              : incoming.length > 1 ? `${incoming.length} families want to connect with your tree`
+              : `Waiting for another family to approve ${waiting === 1 ? "your request" : `${waiting} requests`}`}</span>
+            <Link className="btn small" to="/requests">{incoming.length ? "Review" : "View"}</Link>
+          </div>
         )}
       </div>
 
@@ -83,8 +104,8 @@ export default function TreePage() {
       </div>
 
       {tree.persons.length === 1 && !selected && (
-        <div className="notice" style={{ position: "absolute", top: 70, left: "50%", transform: "translateX(-50%)", zIndex: 5 }}>
-          Your tree has just you so far. Click your card to add parents, siblings, a spouse or children.
+        <div className="notice first-steps">
+          Your tree has just you so far. Tap your card to add parents, siblings, a spouse or children.
         </div>
       )}
 

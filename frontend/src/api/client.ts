@@ -42,8 +42,10 @@ export const api = {
   search: (q: string) => request<PersonSummary[]>(`/api/persons/search?q=${encodeURIComponent(q)}`),
   updatePerson: (id: number, body: PersonInput) => request<Person>(`/api/persons/${id}`, { method: "PUT", body: json(body) }),
   deletePerson: (id: number) => request<void>(`/api/persons/${id}`, { method: "DELETE" }),
-  addRelative: (anchorId: number, body: { relation: Relation; person?: PersonInput; existingPersonId?: number; otherParentId?: number | null }) =>
+  addRelative: (anchorId: number, body: { relation: Relation; person?: PersonInput; existingPersonId?: number; otherParentId?: number | null; alsoParentOf?: number[] }) =>
     request<AddRelativeResponse>(`/api/persons/${anchorId}/relatives`, { method: "POST", body: json(body) }),
+  sameAs: (id: number, body: { email?: string | null; phone?: string | null }) =>
+    request<AddRelativeResponse>(`/api/persons/${id}/same-as`, { method: "POST", body: json(body) }),
   deleteRelationship: (id: number) => request<void>(`/api/relationships/${id}`, { method: "DELETE" }),
 
   photos: (personId: number) => request<Photo[]>(`/api/persons/${personId}/photos`),

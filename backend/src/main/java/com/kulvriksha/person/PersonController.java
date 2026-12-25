@@ -46,6 +46,11 @@ public class PersonController {
         return service.addRelative(CurrentUser.get(), id, req);
     }
 
+    @PostMapping("/persons/{id}/same-as")
+    public AddRelativeResponse sameAs(@PathVariable Long id, @Valid @RequestBody SameAsRequest req) {
+        return service.requestSamePerson(CurrentUser.get(), id, req);
+    }
+
     @DeleteMapping("/relationships/{id}")
     public ResponseEntity<Void> deleteRelationship(@PathVariable Long id) {
         service.deleteRelationship(CurrentUser.get(), id);

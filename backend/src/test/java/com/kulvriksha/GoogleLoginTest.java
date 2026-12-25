@@ -113,6 +113,54 @@ class GoogleLoginTest {
         signIn(claims("x", "x@example.com").claim("email_verified", false), GOOGLE).andExpect(status().isUnauthorized());
     }
 
+    long join(Cookie c, String first, boolean fresh) throws Exception {
+        return read(send(c, "/api/me/onboard", "{\"firstName\":\"" + first + "\",\"gender\":\"MALE\",\"startFresh\":" + fresh + "}"))
+                .at("/person/id").asLong();
+    }
+
+    JsonNode add(Cookie c, long to, String relation, String first, String email) throws Exception {
+        return read(send(c, "/api/persons/" + to + "/relatives", "{\"relation\":\"" + relation + "\",\"person\":{\"firstName\":\"" + first
+                + "\",\"gender\":\"MALE\"" + (email == null ? "" : ",\"email\":\"" + email + "\"") + "}}"));
+    }
+
+    @Test
+    void addingAnEmailLaterConnectsToTheSameMember() throws Exception {
+        Cookie asha = login("g-asha", "asha@example.com");
+        long ashaId = join(asha, "Asha", false);
+        Cookie chetan = login("g-chetan", "chetan@example.com");
+        long card = add(chetan, join(chetan, "Chetan", false), "PARENT", "Asha", null).get("personId").asLong();
+
+        String edit = mvc.perform(put("/api/persons/" + card).cookie(chetan).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"firstName\":\"Asha\",\"gender\":\"MALE\",\"email\":\"asha@example.com\"}"))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(edit).get("code").asText()).isEqualTo("CONTACT_ELSEWHERE");
+        long request = read(send(chetan, "/api/persons/" + card + "/same-as", "{\"email\":\"asha@example.com\"}")).get("linkRequestId").asLong();
+
+        // Nothing is shared until Asha agrees, and Chetan cannot agree on her behalf
+        mvc.perform(get("/api/persons/" + ashaId).cookie(chetan)).andExpect(status().isForbidden());
+        send(chetan, "/api/link-requests/" + request + "/approve", "{}").andExpect(status().isForbidden());
+        send(asha, "/api/link-requests/" + request + "/approve", "{}").andExpect(status().isOk());
+
+        JsonNode tree = read(mvc.perform(get("/api/tree").cookie(chetan)));
+        assertThat(tree.get("persons")).hasSize(2).anyMatch(p -> p.get("id").asLong() == ashaId);
+        assertThat(tree.get("relationships")).hasSize(1);
+        assertThat(read(mvc.perform(get("/api/tree").cookie(asha))).get("persons")).hasSize(2);
+    }
+
+    @Test
+    void anEmailMeansTheMemberWhoSignsInWithItNotAnOlderCard() throws Exception {
+        Cookie dev = login("g-dev", "dev@example.com");
+        add(dev, join(dev, "Dev", false), "CHILD", "Nikhil", "nikhil@example.com");
+        Cookie nikhil = login("g-nikhil", "nikhil@example.com");
+        long nikhilId = join(nikhil, "Nick", true);
+        Cookie esha = login("g-esha", "esha@example.com");
+        add(esha, join(esha, "Esha", false), "SIBLING", "Nikhil", "nikhil@example.com");
+
+        JsonNode waiting = read(mvc.perform(get("/api/link-requests").cookie(nikhil)));
+        assertThat(waiting).hasSize(1);
+        assertThat(waiting.get(0).get("targetPersonId").asLong()).isEqualTo(nikhilId);
+    }
+
     @Test
     void phoneSignInIsOff() throws Exception {
         mvc.perform(post("/api/auth/otp/request").contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"+919000000001\"}"))
