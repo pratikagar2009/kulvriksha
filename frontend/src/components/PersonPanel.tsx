@@ -1,8 +1,9 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import type { Gender, Person, PersonInput, Relation, Tree } from "../api/types";
 import { fullName, years } from "../lib/layout";
+import { childrenToShare, missingParents, spouseIds } from "../lib/parents";
 import { PersonForm } from "./PersonForm";
 import { PhotosTab } from "./PhotosTab";
 
@@ -26,6 +27,17 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
   const [tab, setTab] = useState<Tab>("about");
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState<AddOption | null>(null);
+  // On phones the panel is a sheet over the lower part of the tree. Forms need the whole height.
+  const [tall, setTall] = useState(false);
+  const inForm = editing || (tab === "add" && adding != null);
+  const full = tall || inForm;
+  const touchY = useRef<number | null>(null);
+  const swipe = (endY: number) => {
+    const dy = touchY.current == null ? 0 : endY - touchY.current;
+    touchY.current = null;
+    if (dy < -40) setTall(true);
+    else if (dy > 40 && !inForm) { if (tall) setTall(false); else onClose(); }
+  };
   const [msg, setMsg] = useState<{ kind: "success" | "notice" | "error"; text: string } | null>(null);
   const g = person.gender.toLowerCase();
   const byId = useMemo(() => new Map(tree.persons.map((p) => [p.id, p])), [tree]);
@@ -40,11 +52,27 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
     return { parents, children, spouses };
   }, [tree, person.id]);
 
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["tree"] }); qc.invalidateQueries({ queryKey: ["me"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["tree"] }); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["link-requests"] }); };
 
+  // Set when the email or number typed into the form belongs to someone in another tree.
+  const [elsewhere, setElsewhere] = useState<PersonInput | null>(null);
   const update = useMutation({
     mutationFn: (p: PersonInput) => api.updatePerson(person.id, p),
-    onSuccess: () => { setEditing(false); setMsg({ kind: "success", text: "Saved" }); refresh(); },
+    onSuccess: () => { setEditing(false); setElsewhere(null); setMsg({ kind: "success", text: "Saved" }); refresh(); },
+    onError: (e: ApiError, p) => {
+      setElsewhere(e.code === "CONTACT_ELSEWHERE" ? p : null);
+      setMsg({ kind: "error", text: e.message });
+    },
+  });
+  const connect = useMutation({
+    mutationFn: async (p: PersonInput) => {
+      const r = await api.sameAs(person.id, {
+        email: p.email !== person.email ? p.email : null, phone: p.phone !== person.phone ? p.phone : null,
+      });
+      await api.updatePerson(person.id, { ...p, email: person.email, phone: person.phone }); // keep the other edits
+      return r;
+    },
+    onSuccess: (r) => { setEditing(false); setElsewhere(null); setMsg({ kind: "notice", text: r.message }); refresh(); },
     onError: (e: ApiError) => setMsg({ kind: "error", text: e.message }),
   });
   const del = useMutation({
@@ -58,6 +86,12 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
     onError: (e: ApiError) => setMsg({ kind: "error", text: e.message }),
   });
 
+  const addParent = useMutation({
+    mutationFn: (parentId: number) => api.addRelative(person.id, { relation: "PARENT", existingPersonId: parentId }),
+    onSuccess: refresh,
+    onError: (e: ApiError) => setMsg({ kind: "error", text: e.message }),
+  });
+  const missing = person.canEdit ? missingParents(tree, person) : [];
   const RelList = ({ title, items }: { title: string; items: Array<[number, number]> }) => items.length ? (
     <div style={{ marginBottom: 10 }}>
       <div className="muted small" style={{ marginBottom: 4 }}>{title}</div>
@@ -69,8 +103,7 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
             <span key={rid} className={`chip ${p.gender.toLowerCase()}`} style={{ borderStyle: "solid" }}>
               <a href="#" onClick={(e) => { e.preventDefault(); onSelect(pid); }} style={{ color: "inherit", textDecoration: "none" }}>{fullName(p)}</a>
               {person.canEdit && p.canEdit && (
-                <button title="Remove this relationship" onClick={() => confirm(`Remove the link between ${fullName(person)} and ${fullName(p)}? (Nobody is deleted.)`) && unlink.mutate(rid)}
-                  style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", marginLeft: 4 }}>✕</button>
+                <button className="unlink" title="Remove this relationship" aria-label={`Remove the link to ${fullName(p)}`} onClick={() => confirm(`Remove the link between ${fullName(person)} and ${fullName(p)}? (Nobody is deleted.)`) && unlink.mutate(rid)}>✕</button>
               )}
             </span>
           );
@@ -86,23 +119,32 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
   ];
 
   return (
-    <aside className="drawer" aria-label={`Details for ${fullName(person)}`}>
-      <div className={`dh ${g}`}>
+    <aside className={`drawer ${full ? "full" : ""}`} aria-label={`Details for ${fullName(person)}`}>
+      <div className={`dh ${g}`} onTouchStart={(e) => { touchY.current = e.touches[0].clientY; }} onTouchEnd={(e) => swipe(e.changedTouches[0].clientY)}>
+        {!inForm && <button className="grab" onClick={() => setTall((t) => !t)} aria-label={tall ? "Show less" : "Show more"}><i /></button>}
         <button className="x" onClick={onClose} aria-label="Close">✕</button>
         <div className="big">{fullName(person)}</div>
         {years(person) && <div className="sub">{years(person)}</div>}
-        <div className="sub small" style={{ opacity: .8 }}>{person.claimed ? "✓ Has joined Kulvriksha" : person.email ? "Can join with their Google email" : ""}</div>
+        {(person.claimed || person.email) && <div className="sub small">{person.claimed ? "✓ Has joined Kulvriksha" : "Can join with their Google email"}</div>}
       </div>
       <div className="tabs" role="tablist">
         <button className={tab === "about" ? "on" : ""} onClick={() => setTab("about")}>About</button>
         <button className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}>Photos</button>
         {person.canEdit && <button className={tab === "add" ? "on" : ""} onClick={() => { setTab("add"); setAdding(null); }}>Add family</button>}
       </div>
-      {msg && <div className="sec" style={{ paddingBottom: 0 }}><div className={msg.kind}>{msg.text}</div></div>}
+      {msg && <div className="sec" style={{ paddingBottom: 0 }}><div className={msg.kind}>
+        {msg.text}
+        {elsewhere && editing && (
+          <div className="actions" style={{ marginTop: 10 }}>
+            <button className="btn small" disabled={connect.isPending} onClick={() => connect.mutate(elsewhere)}>It's the same person, ask to connect</button>
+          </div>
+        )}
+      </div></div>}
 
+      <div className="drawer-body">
       {tab === "about" && (editing ? (
         <div className="sec">
-          <PersonForm initial={person} phoneLocked={person.phoneLocked} emailLocked={person.emailLocked} onSubmit={(p) => update.mutate(p)} onCancel={() => setEditing(false)} busy={update.isPending} />
+          <PersonForm initial={person} phoneLocked={person.phoneLocked} emailLocked={person.emailLocked} onSubmit={(p) => update.mutate(p)} onCancel={() => { setEditing(false); setElsewhere(null); setMsg(null); }} busy={update.isPending || connect.isPending} />
         </div>
       ) : (
         <>
@@ -110,12 +152,22 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
             <h4>About</h4>
             {info.some(([, v]) => v) ? (
               <dl className="kv">{info.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>
-            ) : <p className="muted small">No details yet.{person.canEdit && " Click Edit to add profession, hobbies, school and more."}</p>}
+            ) : <p className="muted small">No details yet.{person.canEdit && " Use Edit to add profession, hobbies, school and more."}</p>}
             {person.bio && <p style={{ whiteSpace: "pre-wrap", marginBottom: 0 }}>{person.bio}</p>}
           </div>
           <div className="sec">
             <h4>Family</h4>
             <RelList title="Parents" items={rels.parents} />
+            {missing.length > 0 && (
+              <div className="notice">
+                Only one parent is recorded, so {person.firstName} has a separate line in the tree.
+                <div className="actions" style={{ marginTop: 10 }}>
+                  {missing.map((m) => (
+                    <button key={m.id} className="btn small" disabled={addParent.isPending} onClick={() => addParent.mutate(m.id)}>Add {fullName(m)} as a parent</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <RelList title="Spouse" items={rels.spouses} />
             <RelList title="Children" items={rels.children} />
             {!rels.parents.length && !rels.spouses.length && !rels.children.length && <p className="muted small">No relatives linked yet.</p>}
@@ -136,9 +188,10 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
       {tab === "photos" && <PhotosTab person={person} tree={tree} meId={meId} canUpload={person.id === meId || person.canEdit} />}
 
       {tab === "add" && person.canEdit && (
-        <AddRelative person={person} tree={tree} option={adding} setOption={setAdding} spouses={rels.spouses.map(([id]) => byId.get(id)!).filter(Boolean)}
+        <AddRelative person={person} tree={tree} option={adding} setOption={(o) => { setAdding(o); setMsg(null); }} spouses={rels.spouses.map(([id]) => byId.get(id)!).filter(Boolean)}
           onDone={(text, kind) => { setMsg({ kind, text }); setAdding(null); refresh(); }} />
       )}
+      </div>
     </aside>
   );
 }
@@ -147,7 +200,14 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
   person: Person; tree: Tree; option: AddOption | null; setOption: (o: AddOption | null) => void; spouses: Person[];
   onDone: (text: string, kind: "success" | "notice") => void;
 }) {
-  const [otherParent, setOtherParent] = useState<number | "">(spouses.length === 1 ? spouses[0].id : "");
+  // null = not touched yet, so the suggestion below applies and stays right when a spouse has just been added.
+  const [otherParentPick, setOtherParent] = useState<number | "" | null>(null);
+  const otherParent = otherParentPick ?? (spouses.length === 1 ? spouses[0].id : "");
+  const shareable = option ? childrenToShare(tree, person, option.relation) : [];
+  const [sharedPick, setShared] = useState<number[] | null>(null);
+  // A second marriage is less likely to mean "also the parent of the earlier children".
+  const firstPartner = option?.relation === "PARENT" || spouseIds(tree, person.id).length === 0;
+  const shared = shareable.map((c) => c.id).filter((id) => (sharedPick ? sharedPick.includes(id) : firstPartner));
   const [existing, setExisting] = useState<number | "">("");
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [err, setErr] = useState("");
@@ -156,6 +216,7 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
       relation: option!.relation, person: mode === "new" ? p : undefined,
       existingPersonId: mode === "existing" && existing ? Number(existing) : undefined,
       otherParentId: option!.relation === "CHILD" && otherParent ? Number(otherParent) : null,
+      alsoParentOf: shared,
     }),
     onSuccess: (r) => onDone(r.message, r.status === "LINK_REQUESTED" ? "notice" : "success"),
     onError: (e: ApiError) => setErr(e.message),
@@ -166,7 +227,7 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
       <div className="sec">
         <h4>Add to {person.firstName}'s family</h4>
         <div className="chips">
-          {ADD_OPTIONS.map((o) => <button key={o.key} className={`chip ${o.gender.toLowerCase()}`} onClick={() => { setOption(o); setErr(""); }}>+ {o.label}</button>)}
+          {ADD_OPTIONS.map((o) => <button key={o.key} className={`chip ${o.gender.toLowerCase()}`} onClick={() => { setOption(o); setErr(""); setOtherParent(null); setShared(null); }}>+ {o.label}</button>)}
         </div>
         <p className="muted small" style={{ marginTop: 14 }}>
           Tip: if you add their Google email, they can log in and see this tree with themselves at the centre. If that email or number already belongs to
@@ -187,6 +248,21 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
     </div>
   );
 
+  const sharePicker = shareable.length > 0 && (
+    <div className="field">
+      <label>Also a parent of</label>
+      <div className="checklist">
+        {shareable.map((c) => (
+          <label key={c.id}>
+            <input type="checkbox" checked={shared.includes(c.id)}
+              onChange={(e) => setShared(e.target.checked ? [...shared, c.id] : shared.filter((x) => x !== c.id))} />
+            {fullName(c)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div className="sec">
       <h4>Add {option.label.toLowerCase()} of {person.firstName}</h4>
@@ -199,6 +275,7 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
           initial={{ gender: option.key === "spouse" ? (person.gender === "FEMALE" ? "MALE" : "FEMALE") : option.gender, lastName: sameSurname ? person.lastName : "", living: true }}
           onSubmit={(p) => add.mutate(p)} onCancel={() => setOption(null)}>
           {otherParentPicker}
+          {sharePicker}
         </PersonForm>
       ) : (
         <>
@@ -212,6 +289,7 @@ function AddRelative({ person, tree, option, setOption, spouses, onDone }: {
             </select>
           </div>
           {otherParentPicker}
+          {sharePicker}
           <div className="actions">
             <button className="btn" disabled={!existing || add.isPending} onClick={() => add.mutate(undefined)}>Link as {option.label.toLowerCase()}</button>
             <button className="btn ghost" onClick={() => setOption(null)}>Cancel</button>

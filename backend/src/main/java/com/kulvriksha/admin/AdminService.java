@@ -123,6 +123,11 @@ public class AdminService {
         Optional<User> dupUser = users.findByPersonId(dup.getId());
         if (keepUser.isPresent() && dupUser.isPresent())
             throw ApiException.conflict("BOTH_CLAIMED", "Both records belong to different logged-in members; they can't be merged");
+        if (rels.findTouching(List.of(keep.getId(), dup.getId())).stream()
+                .filter(r -> r.getType() == RelType.PARENT && (r.getToId().equals(keep.getId()) || r.getToId().equals(dup.getId())))
+                .map(Relationship::getFromId).distinct().count() > 2)
+            throw ApiException.conflict("PARENTS_DIFFER",
+                    "Both cards already have parents recorded. An admin needs to merge the duplicate parents first (Admin, People).");
         dupUser.ifPresent(u -> { u.setPersonId(null); users.saveAndFlush(u); });
 
         Long k = keep.getId(), m = dup.getId();

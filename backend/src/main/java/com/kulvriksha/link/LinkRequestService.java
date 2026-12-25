@@ -1,5 +1,6 @@
 package com.kulvriksha.link;
 
+import com.kulvriksha.admin.AdminService;
 import com.kulvriksha.audit.AuditService;
 import com.kulvriksha.common.ApiException;
 import com.kulvriksha.person.*;
@@ -20,6 +21,7 @@ public class LinkRequestService {
     private final UserRepository users;
     private final PermissionService perms;
     private final FamilyLinker linker;
+    private final AdminService admin;
     private final AuditService audit;
 
     public record LinkRequestDto(Long id, String requesterName, Long anchorPersonId, String anchorName,
@@ -66,7 +68,12 @@ public class LinkRequestService {
     public LinkRequestDto resolve(UserPrincipal u, Long id, boolean approve) {
         LinkRequest r = repo.findById(id).orElseThrow(() -> ApiException.notFound("Request"));
         if (!canResolve(u, r)) throw ApiException.forbidden("You cannot respond to this request");
-        if (approve) {
+        if (approve && r.getRelation() == Relation.SAME) {
+            Long card = r.getAnchorPersonId();
+            r.setAnchorPersonId(r.getTargetPersonId()); // the card disappears in the merge
+            repo.saveAndFlush(r);
+            admin.merge(u, new AdminService.MergeRequest(r.getTargetPersonId(), card));
+        } else if (approve) {
             linker.connect(r.getAnchorPersonId(), r.getTargetPersonId(), r.getRelation(), r.getOtherParentId(), u.id());
         }
         r.setStatus(approve ? LinkStatus.APPROVED : LinkStatus.REJECTED);

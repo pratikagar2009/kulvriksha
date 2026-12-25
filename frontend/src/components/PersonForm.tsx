@@ -48,7 +48,6 @@ export function PersonForm({
 
   return (
     <form onSubmit={submit}>
-      {error && <div className="error">{error}</div>}
       <div className="row">
         <div className="field"><label>First name</label><input className="input" value={p.firstName} onChange={(e) => set("firstName", e.target.value)} required maxLength={80} /></div>
         <div className="field"><label>Last name</label><input className="input" value={p.lastName ?? ""} onChange={(e) => set("lastName", e.target.value)} maxLength={80} /></div>
@@ -101,6 +100,7 @@ export function PersonForm({
           </div>
         </>
       )}
+      {error && <div className="error">{error}</div>}
       <div className="actions">
         <button className="btn" disabled={busy || !p.firstName.trim()}>{busy ? "Saving…" : submitLabel}</button>
         {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>}

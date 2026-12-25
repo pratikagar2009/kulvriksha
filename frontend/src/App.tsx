@@ -51,23 +51,28 @@ function Shell({ children }: { children: React.ReactNode }) {
     qc.clear();
     nav("/login");
   };
+  const links = (
+    <>
+      <NavLink to="/" end><NavIcon d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4" />Family tree</NavLink>
+      <NavLink to="/requests">
+        <NavIcon d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+        Requests{pending && pending.count > 0 && <span className="badge">{pending.count}</span>}
+      </NavLink>
+      {me!.role === "ADMIN" && <NavLink to="/admin"><NavIcon d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4" />Admin</NavLink>}
+    </>
+  );
   return (
     <div className="app">
       <header className="topbar">
         <Brand />
-        <nav>
-          <NavLink to="/" end>Family tree</NavLink>
-          <NavLink to="/requests">
-            Requests{pending && pending.count > 0 && <span className="badge">{pending.count}</span>}
-          </NavLink>
-          {me!.role === "ADMIN" && <NavLink to="/admin">Admin</NavLink>}
-        </nav>
+        <nav>{links}</nav>
         <div className="spacer" />
         <div className="menu">
           <button className="me-btn" style={{ background: p.gender === "FEMALE" ? "var(--female)" : p.gender === "MALE" ? "var(--male)" : "var(--other)" }}
-            onClick={() => setOpen((o) => !o)} aria-label="Account menu">{initials(p)}</button>
+            onClick={() => setOpen((o) => !o)} aria-label="Account menu" aria-expanded={open}>{initials(p)}</button>
+          {open && <div className="menu-shade" onClick={() => setOpen(false)} />}
           {open && (
-            <div className="menu-pop" onMouseLeave={() => setOpen(false)}>
+            <div className="menu-pop">
               <div className="who">{p.firstName} {p.lastName}<br />{me!.login} · {me!.role.toLowerCase()}</div>
               <button onClick={() => { setOpen(false); nav(`/?focus=${p.id}`); }}>My profile</button>
               <button onClick={() => { setOpen(false); nav("/"); }}>Centre tree on me</button>
@@ -77,6 +82,15 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="main">{children}</main>
+      {/* On phones the links move here, within reach of a thumb. */}
+      <nav className="tabbar">{links}</nav>
     </div>
+  );
+}
+
+function NavIcon({ d }: { d: string }) {
+  return (
+    <svg className="nav-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
   );
 }

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 /** Creates relationship edges with genealogical sanity checks. */
 @Component
@@ -51,6 +52,7 @@ public class FamilyLinker {
                 }
             }
             case SPOUSE -> addSpouse(anchorId, targetId, actorId);
+            case SAME -> throw ApiException.badRequest("That is not a family relation");
             case SIBLING -> {
                 List<Long> pa = parentsOf(anchorId);
                 List<Long> pt = parentsOf(targetId);
@@ -65,6 +67,9 @@ public class FamilyLinker {
                     ph = persons.save(ph);
                     addParent(ph.getId(), anchorId, actorId);
                     addParent(ph.getId(), targetId, actorId);
+                } else if (Stream.concat(pa.stream(), pt.stream()).distinct().count() > 2) {
+                    throw ApiException.conflict("PARENTS_DIFFER", "Both already have parents recorded in their own trees. "
+                            + "If those are the same people, an admin can join the trees with Admin, People, Merge duplicates.");
                 } else if (!pa.isEmpty()) {
                     for (Long p : pa) if (!pt.contains(p)) addParent(p, targetId, actorId);
                 } else {

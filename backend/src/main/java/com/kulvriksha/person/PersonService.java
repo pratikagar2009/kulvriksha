@@ -125,11 +125,56 @@ public class PersonService {
 
     /** The person already recorded with this email or phone, if any. */
     private Optional<Person> findByContact(String email, String phone) {
-        Optional<Person> byEmail = email == null ? Optional.empty() : persons.findByEmail(email);
-        Optional<Person> byPhone = phone == null ? Optional.empty() : persons.findByPhone(phone);
+        // Someone who signs in with it comes first: an older card may still carry the same email or phone.
+        Optional<Person> byEmail = email == null ? Optional.empty()
+                : users.findByEmail(email).map(User::getPersonId).flatMap(persons::findById).or(() -> persons.findByEmail(email));
+        Optional<Person> byPhone = phone == null ? Optional.empty()
+                : users.findByPhone(phone).map(User::getPersonId).flatMap(persons::findById).or(() -> persons.findByPhone(phone));
         if (byEmail.isPresent() && byPhone.isPresent() && !byEmail.get().getId().equals(byPhone.get().getId()))
             throw ApiException.conflict("CONTACT_MISMATCH", "That email and phone number belong to two different people");
         return byEmail.or(() -> byPhone);
+    }
+
+    private void requireFree(Person p, String email, String phone) {
+        Person owner = findByContact(email, phone).filter(o -> !o.getId().equals(p.getId())).orElse(null);
+        if (owner == null) return;
+        String what = email != null ? "email" : "phone number";
+        if (perms.family(p.getId()).contains(owner.getId()))
+            throw ApiException.conflict("CONTACT_TAKEN", "That " + what + " already belongs to " + owner.fullName() + " in this tree");
+        if (perms.isClaimed(p.getId()))
+            throw ApiException.conflict("CONTACT_TAKEN", "That " + what + " already belongs to another member");
+        throw ApiException.conflict("CONTACT_ELSEWHERE", "That " + what + " belongs to someone in another family tree.");
+    }
+
+    /** Asks the other family to join a card in this tree with the person who has this email or phone. */
+    @Transactional
+    public AddRelativeResponse requestSamePerson(UserPrincipal u, Long id, SameAsRequest req) {
+        if (u.role() == Role.VIEWER) throw ApiException.forbidden("Viewers cannot connect family trees");
+        Person card = load(id);
+        perms.requireEdit(u, card);
+        Person target = findByContact(normalizeEmail(req.email()), phones.normalizeOptional(req.phone()))
+                .orElseThrow(() -> ApiException.notFound("Person"));
+        if (perms.isClaimed(id) || perms.family(id).contains(target.getId()))
+            throw ApiException.badRequest("Only a card for someone who hasn't joined can be connected to another tree");
+        return requestLink(u, id, target, Relation.SAME, null, card.fullName());
+    }
+
+    private AddRelativeResponse requestLink(UserPrincipal u, Long anchorId, Person target, Relation relation, Long otherParentId, String name) {
+        if (linkRequests.existsByAnchorPersonIdAndTargetPersonIdAndStatus(anchorId, target.getId(), LinkStatus.PENDING))
+            return new AddRelativeResponse("LINK_REQUESTED", null, null,
+                    "You have already asked to connect with this person. They will appear in your tree once their family approves.");
+        LinkRequest lr = new LinkRequest();
+        lr.setRequesterId(u.id());
+        lr.setAnchorPersonId(anchorId);
+        lr.setTargetPersonId(target.getId());
+        lr.setRelation(relation);
+        lr.setOtherParentId(otherParentId);
+        lr.setMessage(name);
+        lr = linkRequests.save(lr);
+        audit.log(u.id(), "LINK_REQUEST", "PERSON", target.getId(), "anchor " + anchorId);
+        return new AddRelativeResponse("LINK_REQUESTED", null, lr.getId(),
+                "This person is already in another family tree, so we've asked their family to connect with yours. "
+                        + "They will appear in your tree once the request is approved.");
     }
 
     private static String blankToNull(String s) {
@@ -144,19 +189,14 @@ public class PersonService {
         if (!Objects.equals(newPhone, p.getPhone())) {
             if (users.findByPersonId(id).filter(m -> m.getPhone() != null).isPresent())
                 throw ApiException.badRequest("This member logs in with their phone number, so it can't be changed here");
-            if (newPhone != null) {
-                persons.findByPhone(newPhone).filter(o -> !o.getId().equals(id)).ifPresent(o -> {
-                    throw ApiException.conflict("PHONE_TAKEN", "That phone number already belongs to another person");
-                });
-            }
+            requireFree(p, null, newPhone);
             p.setPhone(newPhone);
         }
         String newEmail = normalizeEmail(in.email());
         if (!Objects.equals(newEmail, p.getEmail())) {
             if (users.findByPersonId(id).filter(m -> m.getEmail() != null).isPresent())
                 throw ApiException.badRequest("This member signs in with their Google email, so it can't be changed here");
-            if (newEmail != null && persons.findByEmail(newEmail).isPresent())
-                throw ApiException.conflict("EMAIL_TAKEN", "That email already belongs to another person");
+            requireFree(p, newEmail, null);
             p.setEmail(newEmail);
         }
         apply(p, in);
@@ -168,13 +208,14 @@ public class PersonService {
     @Transactional
     public AddRelativeResponse addRelative(UserPrincipal u, Long anchorId, AddRelativeRequest req) {
         if (u.role() == Role.VIEWER) throw ApiException.forbidden("Viewers cannot add family members");
+        if (req.relation() == Relation.SAME) throw ApiException.badRequest("That is not a family relation");
         Person anchor = load(anchorId);
         perms.requireEdit(u, anchor);
 
         if (req.existingPersonId() != null) {
             Person target = load(req.existingPersonId());
             perms.requireView(u, target.getId());
-            linker.connect(anchorId, target.getId(), req.relation(), req.otherParentId(), u.id());
+            connect(u, anchorId, target.getId(), req);
             audit.log(u.id(), "RELATION_ADD", "PERSON", target.getId(), req.relation() + " of " + anchor.fullName());
             return new AddRelativeResponse("LINKED", target.getId(), null, target.fullName() + " linked");
         }
@@ -187,24 +228,13 @@ public class PersonService {
         if (existing.isPresent()) {
             Person target = existing.get();
             if (perms.canView(u, target.getId())) {
-                linker.connect(anchorId, target.getId(), req.relation(), req.otherParentId(), u.id());
+                connect(u, anchorId, target.getId(), req);
                 audit.log(u.id(), "RELATION_ADD", "PERSON", target.getId(), req.relation() + " of " + anchor.fullName());
                 return new AddRelativeResponse("LINKED", target.getId(), null,
                         target.fullName() + " is already in your family. Linked them instead of creating a duplicate.");
             }
-            if (linkRequests.existsByAnchorPersonIdAndTargetPersonIdAndStatus(anchorId, target.getId(), LinkStatus.PENDING))
-                return new AddRelativeResponse("LINK_REQUESTED", null, null, "A link request is already pending.");
-            LinkRequest lr = new LinkRequest();
-            lr.setRequesterId(u.id());
-            lr.setAnchorPersonId(anchorId);
-            lr.setTargetPersonId(target.getId());
-            lr.setRelation(req.relation());
-            lr.setOtherParentId(req.otherParentId());
-            lr.setMessage(in.firstName() + " " + Objects.toString(in.lastName(), ""));
-            lr = linkRequests.save(lr);
-            audit.log(u.id(), "LINK_REQUEST", "PERSON", target.getId(), "anchor " + anchorId);
-            return new AddRelativeResponse("LINK_REQUESTED", null, lr.getId(),
-                    "This person is already in another family tree. We've sent a request to connect the two trees.");
+            return requestLink(u, anchorId, target, req.relation(), req.otherParentId(),
+                    in.firstName() + " " + Objects.toString(in.lastName(), ""));
         }
         Person p = new Person();
         apply(p, in);
@@ -212,9 +242,29 @@ public class PersonService {
         p.setEmail(email);
         p.setCreatedBy(u.id());
         p = persons.save(p);
-        linker.connect(anchorId, p.getId(), req.relation(), req.otherParentId(), u.id());
+        connect(u, anchorId, p.getId(), req);
         audit.log(u.id(), "PERSON_CREATE", "PERSON", p.getId(), req.relation() + " of " + anchor.fullName());
         return new AddRelativeResponse("CREATED", p.getId(), null, p.fullName() + " added");
+    }
+
+    private void connect(UserPrincipal u, Long anchorId, Long targetId, AddRelativeRequest req) {
+        linker.connect(anchorId, targetId, req.relation(), req.otherParentId(), u.id());
+        if (req.alsoParentOf() == null || req.alsoParentOf().isEmpty()) return;
+        // The new person can only become the partner's co-parent: the anchor, or the anchor's other parent.
+        Set<Long> partners = switch (req.relation()) {
+            case SPOUSE -> Set.of(anchorId);
+            case PARENT -> new HashSet<>(linker.parentsOf(anchorId));
+            default -> Set.of();
+        };
+        for (Long childId : req.alsoParentOf()) {
+            perms.requireEdit(u, load(childId));
+            List<Long> parents = linker.parentsOf(childId);
+            if (parents.contains(targetId)) continue;
+            if (parents.size() != 1 || !partners.contains(parents.getFirst()))
+                throw ApiException.badRequest("Only children with one recorded parent in this couple can be added");
+            linker.addParent(targetId, childId, u.id());
+            audit.log(u.id(), "RELATION_ADD", "PERSON", targetId, "PARENT of person " + childId);
+        }
     }
 
     @Transactional

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import type { Person, Photo, Tree, Visibility } from "../api/types";
@@ -74,7 +75,10 @@ export function PhotosTab({ person, tree, meId, canUpload }: { person: Person; t
           <h4>Upload a photo</h4>
           {err && <div className="error">{err}</div>}
           <div className="field">
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <label className="btn ghost file">
+              {file ? file.name : "Choose a photo"}
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </label>
           </div>
           <div className="field"><label>Caption</label><input className="input" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500} /></div>
           <AudiencePicker tree={tree} value={allowed} onChange={setAllowed} vis={vis} setVis={setVis} excludeId={meId} />
@@ -94,7 +98,8 @@ function Lightbox({ photo, tree, meId, onClose, personId }: { photo: Photo; tree
   const refresh = () => qc.invalidateQueries({ queryKey: ["photos", personId] });
   const save = useMutation({ mutationFn: () => api.updatePhoto(photo.id, { visibility: vis, allowedPersonIds: allowed }), onSuccess: () => { refresh(); onClose(); } });
   const del = useMutation({ mutationFn: () => api.deletePhoto(photo.id), onSuccess: () => { refresh(); onClose(); } });
-  return (
+  // Outside the panel, so nothing on the page can sit on top of it.
+  return createPortal(
     <div className="lightbox" onClick={onClose}>
       <img src={photo.url} alt={photo.caption ?? ""} onClick={(e) => e.stopPropagation()} />
       {photo.caption && <div className="cap">{photo.caption}</div>}
@@ -105,11 +110,12 @@ function Lightbox({ photo, tree, meId, onClose, personId }: { photo: Photo; tree
         <button className="btn small ghost" style={{ color: "#fff" }} onClick={onClose}>Close</button>
       </div>
       {edit && (
-        <div className="card" style={{ width: 380 }} onClick={(e) => e.stopPropagation()}>
+        <div className="card audience" onClick={(e) => e.stopPropagation()}>
           <AudiencePicker tree={tree} value={allowed} onChange={setAllowed} vis={vis} setVis={setVis} excludeId={meId} />
           <button className="btn" onClick={() => save.mutate()} disabled={save.isPending}>Save</button>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

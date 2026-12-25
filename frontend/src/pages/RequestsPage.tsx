@@ -18,11 +18,15 @@ export function LinkRequestList({ items }: { items: LinkRequest[] }) {
         <div className="card req" key={r.id}>
           <div>
             <div>
+              {r.relation === "SAME" ? (
+                <><b>{r.requesterName}</b> says <b>{r.targetName}</b> and <b>{r.proposedName}</b> in their tree are the same person.</>
+              ) : (<>
               <b>{r.requesterName}</b> says <b>{r.targetName}</b> is the <b>{REL[r.relation]}</b> of <b>{r.anchorName}</b>
               {r.proposedName && r.proposedName.trim() !== r.targetName && <span className="muted"> (they entered “{r.proposedName.trim()}”)</span>}.
+              </>)}
             </div>
             <div className="muted small" style={{ marginTop: 4 }}>
-              {new Date(r.createdAt).toLocaleString()} · {r.outgoing ? "Sent by you" : "Approving joins the two family trees"}
+              {new Date(r.createdAt).toLocaleString()} · {r.outgoing ? "Sent by you" : r.relation === "SAME" ? "Approving joins the two cards and the two family trees" : "Approving joins the two family trees"}
             </div>
           </div>
           <div className="actions" style={{ flexShrink: 0 }}>

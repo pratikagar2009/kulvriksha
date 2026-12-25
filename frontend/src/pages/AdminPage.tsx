@@ -53,19 +53,19 @@ function Users() {
         <tbody>
           {data?.map((u) => (
             <tr key={u.id}>
-              <td>{u.personName}{u.id === me?.userId && <span className="pill" style={{ marginLeft: 6 }}>you</span>}</td>
-              <td>{u.login}</td>
-              <td>
-                <select className="input" style={{ width: 130 }} value={u.role} onChange={(e) => m.mutate({ id: u.id, role: e.target.value as Role })} title={ROLE_HELP[u.role]}>
+              <td className="lead-cell">{u.personName}{u.id === me?.userId && <span className="pill" style={{ marginLeft: 6 }}>you</span>}</td>
+              <td data-label="Signs in with">{u.login}</td>
+              <td data-label="Role">
+                <select className="input role" value={u.role} onChange={(e) => m.mutate({ id: u.id, role: e.target.value as Role })} title={ROLE_HELP[u.role]}>
                   {ROLES.map((r) => <option key={r} value={r}>{r.toLowerCase()}</option>)}
                 </select>
               </td>
-              <td>
+              <td data-label="Status">
                 <button className={`btn small ${u.active ? "ghost" : "danger"}`} onClick={() => m.mutate({ id: u.id, active: !u.active })}>
                   {u.active ? "Active" : "Deactivated"}
                 </button>
               </td>
-              <td className="muted small">{fmt(u.lastLoginAt)}</td>
+              <td data-label="Last login" className="muted small">{fmt(u.lastLoginAt)}</td>
             </tr>
           ))}
         </tbody>
@@ -92,7 +92,7 @@ function Grants() {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Give a member write access to a person</h3>
         <p className="muted small">For example, let Priya edit your late father's profile and upload his photos.</p>
-        <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="row pick">
           <div className="field"><label>Member</label>
             <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
               <option value="">Choose…</option>{users?.map((u) => <option key={u.id} value={u.id}>{u.personName} ({u.login})</option>)}
@@ -101,7 +101,7 @@ function Grants() {
             <select className="input" value={personId} onChange={(e) => setPersonId(e.target.value)}>
               <option value="">Choose…</option>{people?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></div>
-          <div className="field" style={{ flex: "0 0 auto" }}><button className="btn" disabled={!personId || !userId} onClick={() => add.mutate()}>Grant</button></div>
+          <div className="field go"><button className="btn" disabled={!personId || !userId} onClick={() => add.mutate()}>Grant</button></div>
         </div>
       </div>
       <div className="card">
@@ -111,8 +111,8 @@ function Grants() {
             {grants?.length === 0 && <tr><td colSpan={4} className="muted">No explicit grants yet.</td></tr>}
             {grants?.map((g) => (
               <tr key={`${g.personId}-${g.userId}`}>
-                <td>{g.userName} <span className="muted small">{g.userLogin}</span></td><td>{g.personName}</td>
-                <td className="muted small">{fmt(g.createdAt)}</td>
+                <td className="lead-cell">{g.userName} <span className="muted small">{g.userLogin}</span></td><td data-label="Can edit">{g.personName}</td>
+                <td data-label="Since" className="muted small">{fmt(g.createdAt)}</td>
                 <td><button className="btn small danger" onClick={() => rm.mutate({ p: g.personId, u: g.userId })}>Revoke</button></td>
               </tr>
             ))}
@@ -138,12 +138,12 @@ function People() {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Merge duplicates</h3>
         <p className="muted small">When two trees joined and the same grandparent now appears twice, merge them. Relationships, photos and permissions move to the record you keep.</p>
-        <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="row pick">
           <div className="field"><label>Keep</label><select className="input" value={keep} onChange={(e) => setKeep(e.target.value)}>
             <option value="">Choose…</option>{data?.map((p) => <option key={p.id} value={p.id}>#{p.id} {p.name}</option>)}</select></div>
           <div className="field"><label>Merge into it (deleted)</label><select className="input" value={dup} onChange={(e) => setDup(e.target.value)}>
             <option value="">Choose…</option>{data?.map((p) => <option key={p.id} value={p.id}>#{p.id} {p.name}</option>)}</select></div>
-          <div className="field" style={{ flex: "0 0 auto" }}>
+          <div className="field go">
             <button className="btn" disabled={!keep || !dup || keep === dup} onClick={() => confirm("Merge these two records? This can't be undone.") && merge.mutate()}>Merge</button>
           </div>
         </div>
@@ -155,10 +155,10 @@ function People() {
           <tbody>
             {data?.map((p) => (
               <tr key={p.id}>
-                <td className="muted">{p.id}</td>
-                <td><span className="chip-dot" style={{ marginRight: 8, background: p.gender === "MALE" ? "var(--male)" : p.gender === "FEMALE" ? "var(--female)" : "var(--other)" }} />{p.living === false ? "स्व. " : ""}{p.name}</td>
-                <td className="small">{p.email ?? p.phone ?? "—"}</td>
-                <td>{p.claimed ? <span className="pill ok">joined</span> : p.placeholder ? <span className="pill warn">placeholder</span> : <span className="pill">added</span>}</td>
+                <td className="muted wide-only">{p.id}</td>
+                <td className="lead-cell"><span className="chip-dot" style={{ marginRight: 8, background: p.gender === "MALE" ? "var(--male)" : p.gender === "FEMALE" ? "var(--female)" : "var(--other)" }} />{p.living === false ? "स्व. " : ""}{p.name}</td>
+                <td data-label="Contact" className="small">{p.email ?? p.phone ?? "—"}</td>
+                <td data-label="Status">{p.claimed ? <span className="pill ok">joined</span> : p.placeholder ? <span className="pill warn">placeholder</span> : <span className="pill">added</span>}</td>
                 <td className="actions">
                   <button className="btn small ghost" onClick={() => nav(`/?root=${p.id}`)}>View tree</button>
                   <button className="btn small danger" onClick={() => confirm(`Delete ${p.name}? Their relationships and photos are removed too.`) && del.mutate(p.id)}>Delete</button>
@@ -186,9 +186,9 @@ function Audit() {
         <tbody>
           {data?.map((a) => (
             <tr key={a.id}>
-              <td className="muted small" style={{ whiteSpace: "nowrap" }}>{fmt(a.createdAt)}</td><td>{a.actor}</td>
-              <td><span className="pill">{a.action.toLowerCase().replace(/_/g, " ")}</span></td>
-              <td className="small">{a.entityType} #{a.entityId} {a.details}</td>
+              <td data-label="When" className="muted small">{fmt(a.createdAt)}</td><td data-label="Who">{a.actor}</td>
+              <td data-label="Action"><span className="pill">{a.action.toLowerCase().replace(/_/g, " ")}</span></td>
+              <td data-label="Details" className="small">{a.entityType} #{a.entityId} {a.details}</td>
             </tr>
           ))}
         </tbody>

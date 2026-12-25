@@ -91,6 +91,30 @@ class FamilyFlowTest {
     }
 
     @Test
+    void aLaterParentCanBeSharedByAllTheChildren() throws Exception {
+        Cookie owner = login("+919000000011");
+        long meId = onboard(owner, "Ravi", "Gupta", "MALE", false).at("/person/id").asLong();
+        long father = addRelative(owner, meId, "PARENT", "Mohan", "MALE", null).get("personId").asLong();
+        long brother = addRelative(owner, father, "CHILD", "Amit", "MALE", null).get("personId").asLong();
+
+        // The mother is added from Ravi's card and shared with his brother
+        String body = "{\"relation\":\"PARENT\",\"alsoParentOf\":[%d],\"person\":{\"firstName\":\"Sita\",\"gender\":\"FEMALE\"}}";
+        long mother = body(mvc.perform(post("/api/persons/" + meId + "/relatives").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted(brother))).andExpect(status().isOk()).andReturn()).get("personId").asLong();
+        JsonNode rels = body(mvc.perform(get("/api/tree").cookie(owner)).andReturn()).get("relationships");
+        for (long child : new long[]{meId, brother}) for (long parent : new long[]{father, mother})
+            assertThat(rels).anyMatch(r -> r.get("type").asText().equals("PARENT")
+                    && r.get("fromId").asLong() == parent && r.get("toId").asLong() == child);
+
+        // Someone else's child cannot be claimed this way, and nothing is left half done
+        Cookie other = login("+919000000012");
+        long otherId = onboard(other, "Neha", "Shah", "FEMALE", false).at("/person/id").asLong();
+        mvc.perform(post("/api/persons/" + otherId + "/relatives").cookie(other).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("PARENT", "SPOUSE").formatted(brother))).andExpect(status().isForbidden());
+        assertThat(body(mvc.perform(get("/api/tree").cookie(other)).andReturn()).get("persons")).hasSize(1);
+    }
+
+    @Test
     void fullFamilyFlow() throws Exception {
         // Owner builds a tree
         Cookie owner = login("+919000000001");
