@@ -36,7 +36,8 @@ public final class PersonDtos {
             Map<String, String> details, boolean placeholder, boolean claimed,
             boolean canEdit, boolean canDelete,
             /* true when it is what the member signs in with, so nobody can edit it */
-            boolean phoneLocked, boolean emailLocked) {}
+            boolean phoneLocked, boolean emailLocked,
+            String avatarUrl) {}
 
     public record RelDto(Long id, RelType type, Long fromId, Long toId) {}
 

@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.web.util.WebUtils;
@@ -57,12 +58,14 @@ public class SecurityConfig {
         return NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
     }
 
-    /** Reads the JWT from our httpOnly cookie (or a Bearer header for API clients). Ignored on login endpoints. */
+    /** Reads the JWT from our httpOnly cookie (or a Bearer header for API clients). Ignored on login endpoints and
+     *  on the public pages, so a session that no longer works can't keep anyone from the sign-in page. */
     @Bean
     BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
         return request -> {
-            if (request.getRequestURI().startsWith("/api/auth/")) return null;
+            String path = request.getRequestURI();
+            if (!path.startsWith("/api/") || path.startsWith("/api/auth/")) return null;
             var c = WebUtils.getCookie(request, SessionCookies.NAME);
             if (c != null && !c.getValue().isBlank()) return c.getValue();
             return header.resolve(request);
@@ -82,7 +85,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, BearerTokenResolver resolver,
-                                    Converter<Jwt, AbstractAuthenticationToken> converter) throws Exception {
+                                    Converter<Jwt, AbstractAuthenticationToken> converter,
+                                    RateLimiter limiter, AppProperties props) throws Exception {
         http
                 // Session cookie is SameSite=Strict + httpOnly and the API is same-origin only, so CSRF tokens are not needed.
                 .csrf(c -> c.disable())
@@ -101,6 +105,7 @@ public class SecurityConfig {
                         .bearerTokenResolver(resolver)
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .jwt(j -> j.jwtAuthenticationConverter(converter)))
+                .addFilterAfter(new RateLimitFilter(limiter, props.clientIpHeader()), BearerTokenAuthenticationFilter.class)
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .headers(h -> h
                         .contentSecurityPolicy(c -> c.policyDirectives(CSP))

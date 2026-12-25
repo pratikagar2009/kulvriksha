@@ -4,7 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import type { Person, Photo, Tree, Visibility } from "../api/types";
 import { fullName } from "../lib/layout";
+import { toAvatar } from "../lib/picture";
+import { Avatar } from "./Avatar";
 
+/** Per member, on each person's card. The server enforces it. */
+const MAX_PHOTOS = 5;
 const VIS_LABEL: Record<Visibility, string> = { FAMILY: "Family", SELECTED: "Selected", ONLY_ME: "Only me" };
 
 function AudiencePicker({ tree, value, onChange, vis, setVis, excludeId }: {
@@ -48,6 +52,9 @@ export function PhotosTab({ person, tree, meId, canUpload }: { person: Person; t
   const [open, setOpen] = useState<Photo | null>(null);
   const [err, setErr] = useState("");
 
+  const mine = photos?.filter((p) => p.mine).length ?? 0;
+  const atLimit = mine >= MAX_PHOTOS;
+
   const upload = useMutation({
     mutationFn: () => api.uploadPhoto(person.id, file!, caption, vis, allowed),
     onSuccess: () => { setFile(null); setCaption(""); setAllowed([]); setErr(""); qc.invalidateQueries({ queryKey: ["photos", person.id] }); },
@@ -56,6 +63,7 @@ export function PhotosTab({ person, tree, meId, canUpload }: { person: Person; t
 
   return (
     <>
+      {canUpload && <ProfilePicture person={person} />}
       <div className="sec">
         <h4>Photos you can see</h4>
         {isLoading ? <p className="muted">Loading…</p> : !photos?.length ? <p className="muted small">No photos yet.</p> : (
@@ -72,7 +80,8 @@ export function PhotosTab({ person, tree, meId, canUpload }: { person: Person; t
       </div>
       {canUpload && (
         <div className="sec">
-          <h4>Upload a photo</h4>
+          <h4>Upload a photo <span className="count">{mine} of {MAX_PHOTOS}</span></h4>
+          {atLimit ? <div className="notice">You've added {MAX_PHOTOS} photos here, which is the most you can keep. To add another, open one of your older photos above and delete it.</div> : <>
           {err && <div className="error">{err}</div>}
           <div className="field">
             <label className="btn ghost file">
@@ -83,10 +92,38 @@ export function PhotosTab({ person, tree, meId, canUpload }: { person: Person; t
           <div className="field"><label>Caption</label><input className="input" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500} /></div>
           <AudiencePicker tree={tree} value={allowed} onChange={setAllowed} vis={vis} setVis={setVis} excludeId={meId} />
           <button className="btn teal" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>{upload.isPending ? "Uploading…" : "Upload"}</button>
+          </>}
         </div>
       )}
       {open && <Lightbox photo={open} tree={tree} meId={meId} onClose={() => setOpen(null)} personId={person.id} />}
     </>
+  );
+}
+
+function ProfilePicture({ person }: { person: Person }) {
+  const qc = useQueryClient();
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["tree"] }); qc.invalidateQueries({ queryKey: ["me"] }); };
+  const save = useMutation({ mutationFn: async (f: File) => api.setAvatar(person.id, await toAvatar(f)), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => api.removeAvatar(person.id), onSuccess: refresh });
+  const busy = save.isPending || remove.isPending;
+  const error = save.error ?? remove.error;
+  return (
+    <div className="sec">
+      <h4>Profile picture</h4>
+      {error && <div className="error">{error.message}</div>}
+      <div className="pic-row">
+        <Avatar person={person} />
+        <div className="actions">
+          <label className={`btn ghost file ${busy ? "busy" : ""}`}>
+            {save.isPending ? "Saving…" : person.avatarUrl ? "Change picture" : "Add picture"}
+            <input type="file" accept="image/*" disabled={busy}
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; remove.reset(); if (f) save.mutate(f); }} />
+          </label>
+          {person.avatarUrl && <button className="btn ghost" disabled={busy} onClick={() => { save.reset(); remove.mutate(); }}>Remove</button>}
+        </div>
+      </div>
+      <p className="muted small" style={{ margin: "10px 0 0" }}>Shown on the tree to everyone in the family. It doesn't count towards the {MAX_PHOTOS} photos.</p>
+    </div>
   );
 }
 

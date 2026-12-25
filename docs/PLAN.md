@@ -130,7 +130,9 @@ The `dev` profile shows the OTP on screen, so you can test without SMS. **Never 
 | Link to someone outside your family (email or phone match) | Creates a **link request**. Only the target's owner (claimed user, creator or grantee) or an ADMIN can approve it. This stops strangers attaching themselves to your family just because they know an email or phone number. |
 | Delete a person | ADMIN, or the creator while the person is unclaimed |
 | See a photo | The uploader always · `FAMILY`: anyone who can view the person · `SELECTED`: only the chosen relatives · `ONLY_ME`: the uploader alone |
+| Add a photo | Yourself or anyone you can edit, except VIEWER. Up to 5 per member on each person's card; delete one to add another |
 | Delete a photo | Uploader or ADMIN |
+| Profile picture | One per person, separate from the 5. Set by whoever can add photos there; seen by everyone who can view the person |
 | Admin console | ADMIN: users and roles, activate/deactivate, edit grants, all people, merge duplicate people, link requests, audit log |
 
 ---
@@ -159,6 +161,7 @@ POST   /persons/{id}/relatives      {relation: PARENT|CHILD|SPOUSE|SIBLING, pers
 DELETE /relationships/{id}
 GET    /persons/search?q=
 GET    /persons/{id}/photos         POST /persons/{id}/photos (multipart)
+GET    /persons/{id}/avatar         POST /persons/{id}/avatar (multipart)   DELETE /persons/{id}/avatar
 GET    /photos/{id}/file            PUT  /photos/{id}            DELETE /photos/{id}
 GET    /link-requests               POST /link-requests/{id}/approve|reject
 GET    /admin/users                 PUT  /admin/users/{id}       (role, active)
@@ -166,6 +169,10 @@ GET    /admin/grants                POST /admin/grants           DELETE /admin/g
 GET    /admin/persons?q=            POST /admin/persons/merge {keepId, mergeId}
 GET    /admin/audit
 ```
+
+**Rate limits** (HTTP 429 with `Retry-After`): sign-in 60 a minute per network address; then per member: uploads 30 per 10
+minutes, adding or editing people 100 per 10 minutes, pictures 1,500 a minute, everything else 300 a minute. Counts are kept
+in memory, so move them to a shared store before running more than one instance.
 
 ---
 

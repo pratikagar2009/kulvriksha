@@ -9,7 +9,7 @@ import OnboardingPage from "./pages/OnboardingPage";
 import TreePage from "./pages/TreePage";
 import RequestsPage from "./pages/RequestsPage";
 import AdminPage from "./pages/AdminPage";
-import { initials } from "./lib/layout";
+import { Avatar } from "./components/Avatar";
 
 export function useMe() {
   return useQuery<Me, ApiError>({ queryKey: ["me"], queryFn: api.me, staleTime: 60_000 });
@@ -68,8 +68,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         <nav>{links}</nav>
         <div className="spacer" />
         <div className="menu">
-          <button className="me-btn" style={{ background: p.gender === "FEMALE" ? "var(--female)" : p.gender === "MALE" ? "var(--male)" : "var(--other)" }}
-            onClick={() => setOpen((o) => !o)} aria-label="Account menu" aria-expanded={open}>{initials(p)}</button>
+          <button className="me-btn"
+            onClick={() => setOpen((o) => !o)} aria-label="Account menu" aria-expanded={open}><Avatar person={p} /></button>
           {open && <div className="menu-shade" onClick={() => setOpen(false)} />}
           {open && (
             <div className="menu-pop">

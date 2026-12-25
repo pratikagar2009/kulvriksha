@@ -14,6 +14,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedInputStream;
@@ -26,6 +28,10 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class PhotoService {
+    /** How many photos one member can keep on one person's card. The profile picture is separate. */
+    static final int MAX_PHOTOS = 5;
+    static final long MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
     private final PhotoRepository photos;
     private final PersonRepository persons;
     private final UserRepository users;
@@ -67,12 +73,12 @@ public class PhotoService {
     @Transactional
     public PhotoDto upload(UserPrincipal u, Long personId, MultipartFile file, String caption,
                            Visibility visibility, Set<Long> allowed) throws IOException {
-        if (u.role() == Role.VIEWER) throw ApiException.forbidden("Viewers cannot upload photos");
-        Person person = persons.findById(personId).orElseThrow(() -> ApiException.notFound("Person"));
-        perms.requireView(u, personId);
-        if (!personId.equals(u.personId()) && !perms.canEdit(u, person))
-            throw ApiException.forbidden("You can add photos to your own profile or to people you manage");
+        requireUpload(u, personId);
         if (file == null || file.isEmpty()) throw ApiException.badRequest("Choose a photo to upload");
+        users.lockById(u.id());
+        if (photos.countByPersonIdAndUploaderId(personId, u.id()) >= MAX_PHOTOS)
+            throw ApiException.conflict("PHOTO_LIMIT", "You can keep up to " + MAX_PHOTOS
+                    + " photos here. Delete one of your older photos to add another.");
 
         try (InputStream raw = new BufferedInputStream(file.getInputStream())) {
             raw.mark(16);
@@ -95,6 +101,79 @@ public class PhotoService {
             audit.log(u.id(), "PHOTO_UPLOAD", "PHOTO", p.getId(), "person " + personId);
             return toDto(u, p);
         }
+    }
+
+    private Person requireUpload(UserPrincipal u, Long personId) {
+        if (u.role() == Role.VIEWER) throw ApiException.forbidden("Viewers cannot upload photos");
+        Person person = persons.findById(personId).orElseThrow(() -> ApiException.notFound("Person"));
+        perms.requireView(u, personId);
+        if (!personId.equals(u.personId()) && !perms.canEdit(u, person))
+            throw ApiException.forbidden("You can add photos to your own profile or to people you manage");
+        return person;
+    }
+
+    // ---------- profile picture: one per person, seen by everyone who can see the person ----------
+
+    @Transactional
+    public String setAvatar(UserPrincipal u, Long personId, MultipartFile file) throws IOException {
+        Person person = requireUpload(u, personId);
+        if (file == null || file.isEmpty()) throw ApiException.badRequest("Choose a picture to upload");
+        if (file.getSize() > MAX_AVATAR_BYTES)
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "TOO_LARGE", "Profile pictures can be up to 2 MB");
+        try (InputStream in = new BufferedInputStream(file.getInputStream())) {
+            in.mark(16);
+            byte[] head = in.readNBytes(12);
+            in.reset();
+            String[] type = sniff(head);
+            if (type == null || !Set.of("jpg", "png", "webp").contains(type[1]))
+                throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED", "Profile pictures must be JPEG, PNG or WebP");
+            deleteAfterCommit(person.getAvatarKey());
+            person.setAvatarKey(storage.save(in, type[1], type[0]));
+            person.setAvatarType(type[0]);
+            persons.save(person);
+            audit.log(u.id(), "AVATAR_SET", "PERSON", personId, null);
+            return person.avatarUrl();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public FileResult avatar(UserPrincipal u, Long personId) {
+        perms.requireView(u, personId);
+        Person p = persons.findById(personId).filter(x -> x.getAvatarKey() != null)
+                .orElseThrow(() -> ApiException.notFound("Profile picture"));
+        return new FileResult(storage.load(p.getAvatarKey()), p.getAvatarType());
+    }
+
+    @Transactional
+    public void removeAvatar(UserPrincipal u, Long personId) {
+        Person person = requireUpload(u, personId);
+        if (person.getAvatarKey() == null) return;
+        deleteAfterCommit(person.getAvatarKey());
+        person.setAvatarKey(null);
+        person.setAvatarType(null);
+        persons.save(person);
+        audit.log(u.id(), "AVATAR_REMOVE", "PERSON", personId, null);
+    }
+
+    /** When two cards become one, the kept card's picture wins. */
+    public void mergeAvatar(Person keep, Person dup) {
+        if (keep.getAvatarKey() == null) {
+            keep.setAvatarKey(dup.getAvatarKey());
+            keep.setAvatarType(dup.getAvatarType());
+        } else {
+            deleteAfterCommit(dup.getAvatarKey());
+        }
+    }
+
+    /** Files can't be rolled back, so remove them only once the database change is final. */
+    private void deleteAfterCommit(String key) {
+        if (key == null) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                storage.delete(key);
+            }
+        });
     }
 
     private Set<Long> sanitizeAllowed(UserPrincipal u, Set<Long> allowed) {
@@ -149,15 +228,16 @@ public class PhotoService {
         if (!u.id().equals(p.getUploaderId()) && !u.isAdmin())
             throw ApiException.forbidden("Only the uploader or an admin can delete this photo");
         photos.delete(p);
-        storage.delete(p.getStorageKey());
+        deleteAfterCommit(p.getStorageKey());
         audit.log(u.id(), "PHOTO_DELETE", "PHOTO", photoId, null);
     }
 
     @Transactional
     public void deleteAllForPerson(Long personId) {
         for (Photo p : photos.findByPersonIdOrderByCreatedAtDesc(personId)) {
-            storage.delete(p.getStorageKey());
+            deleteAfterCommit(p.getStorageKey());
             photos.delete(p);
         }
+        persons.findById(personId).ifPresent(p -> deleteAfterCommit(p.getAvatarKey()));
     }
 }

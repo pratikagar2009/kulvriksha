@@ -4,7 +4,8 @@ import {
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from "@xyflow/react";
 import type { Person, Tree } from "../api/types";
-import { fullName, initials, layoutTree, NODE_H, NODE_W, UNION_SIZE, years } from "../lib/layout";
+import { Avatar } from "./Avatar";
+import { fullName, layoutTree, NODE_H, NODE_W, UNION_SIZE, years } from "../lib/layout";
 
 type PersonData = { person: Person; isMe: boolean; isRoot: boolean; selected: boolean; hit: boolean };
 type UnionData = { married: boolean };
@@ -16,7 +17,7 @@ const PersonNode = memo(({ data }: NodeProps<Node<PersonData>>) => {
   return (
     <div className={`pnode ${g} ${data.isMe ? "me" : ""} ${data.isRoot ? "root" : ""} ${data.selected ? "selected" : ""} ${data.hit ? "hit" : ""} ${p.placeholder ? "placeholder" : ""}`}>
       <Handle type="target" position={Position.Top} />
-      <div className={`avatar ${g}`}>{initials(p)}</div>
+      <Avatar person={p} />
       <div style={{ minWidth: 0 }}>
         <div className="nm">{fullName(p)}</div>
         {y && <div className="yrs">{y}</div>}

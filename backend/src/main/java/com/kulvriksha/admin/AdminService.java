@@ -6,6 +6,7 @@ import com.kulvriksha.audit.AuditService;
 import com.kulvriksha.common.ApiException;
 import com.kulvriksha.person.*;
 import com.kulvriksha.photo.PhotoRepository;
+import com.kulvriksha.photo.PhotoService;
 import com.kulvriksha.user.*;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class AdminService {
     private final PersonGrantRepository grants;
     private final RelationshipRepository rels;
     private final PhotoRepository photos;
+    private final PhotoService photoService;
     private final AuditRepository auditRepo;
     private final AuditService audit;
     private final EntityManager em;
@@ -157,6 +159,7 @@ public class AdminService {
 
         String dupPhone = dup.getPhone(), dupEmail = dup.getEmail();
         fillBlank(keep, dup);
+        photoService.mergeAvatar(keep, dup);
         dup.setPhone(null);
         dup.setEmail(null);
         persons.saveAndFlush(dup);

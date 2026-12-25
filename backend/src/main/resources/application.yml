@@ -47,6 +47,8 @@ app:
   jwt-secret: ${APP_JWT_SECRET:}
   jwt-ttl-days: ${APP_JWT_TTL_DAYS:14}
   cookie-secure: true
+  # Only set this to a header the host's proxy always overwrites, or visitors could fake their address.
+  client-ip-header: ${APP_CLIENT_IP_HEADER:}
   admin-emails: ${APP_ADMIN_EMAILS:}
   admin-phones: ${APP_ADMIN_PHONES:}
   default-region: ${APP_DEFAULT_REGION:IN}

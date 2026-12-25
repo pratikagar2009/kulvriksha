@@ -56,6 +56,12 @@ export const api = {
     allowed.forEach((a) => params.append("allowedPersonIds", String(a)));
     return request<Photo>(`/api/persons/${personId}/photos?${params}`, { method: "POST", body: fd });
   },
+  setAvatar: (personId: number, picture: Blob) => {
+    const fd = new FormData();
+    fd.append("file", picture, "avatar.jpg");
+    return request<{ avatarUrl: string }>(`/api/persons/${personId}/avatar`, { method: "POST", body: fd });
+  },
+  removeAvatar: (personId: number) => request<void>(`/api/persons/${personId}/avatar`, { method: "DELETE" }),
   updatePhoto: (id: number, body: { caption?: string; visibility?: Visibility; allowedPersonIds?: number[] }) =>
     request<Photo>(`/api/photos/${id}`, { method: "PUT", body: json(body) }),
   deletePhoto: (id: number) => request<void>(`/api/photos/${id}`, { method: "DELETE" }),

@@ -27,6 +27,7 @@ export default function LoginPage() {
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  const contact = !config?.phoneLogin ? "email" : config.googleClientId ? "email or mobile number" : "mobile number";
   const full = () => (phone.trim().startsWith("+") ? phone.trim() : cc + phone.replace(/\D/g, ""));
 
   const send = async (e?: React.FormEvent) => {
@@ -70,8 +71,8 @@ export default function LoginPage() {
       <section className="auth-hero">
         <div>
           <Brand big />
-          <div className="tagline" lang="hi">जड़ों से जुड़ें</div>
-          <div className="sub">Your family's living tree. See every branch of your lineage, with you at the centre. Private to your family.</div>
+          <div className="tagline" lang="hi">पीढ़ियाँ अनेक, परिवार एक</div>
+          <div className="sub">Keep your family's names, relationships and photos together in one tree. Private to your family.</div>
         </div>
         <TreeArt />
       </section>
@@ -80,7 +81,7 @@ export default function LoginPage() {
           {step === "phone" && (
             <>
               <h2>Welcome</h2>
-              <p className="lead">{config?.googleClientId ? "Sign in with the Google account your family knows you by." : "Sign in to see your family tree."}</p>
+              <p className="lead">{config?.googleClientId ? "Sign in with your Google account to continue." : "Sign in with your mobile number to continue."}</p>
               {(err || configError) && <div className="error">{err || configError?.message}</div>}
               {config?.googleClientId && <GoogleButton clientId={config.googleClientId} onCredential={google} />}
               {config?.googleClientId && config.phoneLogin && <p className="muted small" style={{ margin: "18px 0" }}>or use your mobile number</p>}
@@ -120,9 +121,12 @@ export default function LoginPage() {
               </div>
             </form>
           )}
-          <p className="muted small" style={{ marginTop: 28 }}>
-            If a relative has already added your email or number to the family tree, you'll see that tree with you at the centre.
-          </p>
+          {config && step === "phone" && (
+            <div className="muted small auth-help">
+              <p><b>Has a relative added you?</b> Sign in with the {contact} they saved for you, then enter your name to join their tree.</p>
+              <p><b>Starting from scratch?</b> Sign in and create your own tree. You can connect it to a relative's tree later, once they approve.</p>
+            </div>
+          )}
         </div>
       </section>
     </div>

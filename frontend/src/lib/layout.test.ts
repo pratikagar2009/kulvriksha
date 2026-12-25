@@ -17,7 +17,7 @@ function build(...couples: Couple[]): Tree {
   }
   const persons = [...ids].sort((a, b) => a - b).map((id): Person => ({
     id, firstName: `P${id}`, lastName: null, gender: id % 2 ? "MALE" : "FEMALE", living: true, birthDate: null, deathDate: null,
-    phone: null, email: null, phoneLocked: false, emailLocked: false, profession: null, education: null, hobbies: null, city: null,
+    phone: null, email: null, phoneLocked: false, emailLocked: false, avatarUrl: null, profession: null, education: null, hobbies: null, city: null,
     bio: null, details: {}, placeholder: false, claimed: false, canEdit: false, canDelete: false,
   }));
   return { rootId: 1, meId: 1, persons, relationships };

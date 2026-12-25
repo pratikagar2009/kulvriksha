@@ -25,6 +25,7 @@ export interface Person {
   canDelete: boolean;
   phoneLocked: boolean;
   emailLocked: boolean;
+  avatarUrl: string | null;
 }
 
 export interface PersonInput {
