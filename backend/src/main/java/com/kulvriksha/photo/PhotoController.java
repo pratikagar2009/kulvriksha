@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -44,6 +45,27 @@ public class PhotoController {
                 .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
                 .header("X-Content-Type-Options", "nosniff")
                 .body(f.resource());
+    }
+
+    @PostMapping(value = "/persons/{personId}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, String> setAvatar(@PathVariable Long personId, @RequestPart("file") MultipartFile file) throws IOException {
+        return Map.of("avatarUrl", service.setAvatar(CurrentUser.get(), personId, file));
+    }
+
+    @GetMapping("/persons/{personId}/avatar")
+    public ResponseEntity<Resource> avatar(@PathVariable Long personId) {
+        var f = service.avatar(CurrentUser.get(), personId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(f.contentType()))
+                .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(f.resource());
+    }
+
+    @DeleteMapping("/persons/{personId}/avatar")
+    public ResponseEntity<Void> removeAvatar(@PathVariable Long personId) {
+        service.removeAvatar(CurrentUser.get(), personId);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/photos/{id}")

@@ -44,7 +44,7 @@ public class PersonService {
                 p.getBirthDate(), p.getDeathDate(), canEdit ? p.getPhone() : null, canEdit ? p.getEmail() : null,
                 p.getProfession(), p.getEducation(), p.getHobbies(), p.getCity(), p.getBio(),
                 p.getDetails(), p.isPlaceholder(), member != null, canEdit, canDelete,
-                member != null && member.getPhone() != null, member != null && member.getEmail() != null);
+                member != null && member.getPhone() != null, member != null && member.getEmail() != null, p.avatarUrl());
     }
 
     public PersonDto toDto(UserPrincipal u, Person p) {

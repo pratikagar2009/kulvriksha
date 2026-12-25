@@ -74,6 +74,7 @@ claiming, permissions, cross-tree link requests, and photo visibility.
 | VIEWER | Read-only |
 
 * A member who has logged in **owns their own profile**.
-* Each photo's **uploader** decides who sees it: Family, Selected relatives, or Only me.
+* Each photo's **uploader** decides who sees it: Family, Selected relatives, or Only me. Each member can keep up to 5 photos on each person's card.
+* Each person can have one **profile picture**, shown on the tree to the whole family.
 * Adding someone whose email or phone number already exists in **another** family sends a **link request**. The trees only join once
   that person's profile owner approves.

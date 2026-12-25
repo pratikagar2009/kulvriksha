@@ -11,6 +11,7 @@ public record AppProperties(
         String jwtSecret,
         int jwtTtlDays,
         boolean cookieSecure,
+        String clientIpHeader,
         String adminEmails,
         String adminPhones,
         Google google,

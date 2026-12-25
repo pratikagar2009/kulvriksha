@@ -39,12 +39,12 @@ export default function OnboardingPage() {
           {me?.pendingProfile ? (
             <>
               <h2>Your family is waiting 🌳</h2>
-              <p className="lead">A relative has already added you to their family tree. Enter your name as your family knows you, and we'll put you in your place in the tree.</p>
+              <p className="lead">A relative has already added you to their family tree. Enter your name the way they would have written it, and you'll join that tree.</p>
             </>
           ) : (
             <>
               <h2>Start your family tree</h2>
-              <p className="lead">Tell us who you are. You'll sit at the centre of your tree, and you can add parents, siblings, a spouse and children from there.</p>
+              <p className="lead">Enter your details to create your own tree. You can then add your parents, siblings, spouse and children.</p>
             </>
           )}
           {err && <div className="error">{err.message}</div>}
@@ -58,6 +58,11 @@ export default function OnboardingPage() {
             <button type="button" className="btn block ghost" style={{ marginTop: 10 }} onClick={() => submit(true)} disabled={busy}>
               Start a fresh tree instead
             </button>
+          )}
+          {me && !me.pendingProfile && (
+            <p className="muted small" style={{ marginTop: 22 }}>
+              <b>Expected to see your family's tree?</b> No relative has added {me.login} yet. Ask them to add it to your card before you continue, or use another account.
+            </p>
           )}
           <p className="muted small" style={{ marginTop: 22 }}>Signed in as {me?.login}. <a href="#" onClick={(e) => { e.preventDefault(); logout(); }}>Use another account</a></p>
         </form>

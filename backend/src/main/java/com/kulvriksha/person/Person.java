@@ -52,6 +52,15 @@ public class Person {
 
     private boolean placeholder;
 
+    /** Storage key and content type of the profile picture, if there is one. */
+    private String avatarKey;
+    private String avatarType;
+
+    /** Changes with each new picture, so browsers can keep the old address cached. */
+    public String avatarUrl() {
+        return avatarKey == null ? null : "/api/persons/" + id + "/avatar?v=" + Integer.toHexString(avatarKey.hashCode());
+    }
+
     private Long createdBy;
     private Instant createdAt = Instant.now();
     private Instant updatedAt = Instant.now();

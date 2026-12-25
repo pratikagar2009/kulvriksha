@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { Gender, Person, PersonInput, Relation, Tree } from "../api/types";
 import { fullName, years } from "../lib/layout";
 import { childrenToShare, missingParents, spouseIds } from "../lib/parents";
+import { Avatar } from "./Avatar";
 import { PersonForm } from "./PersonForm";
 import { PhotosTab } from "./PhotosTab";
 
@@ -123,9 +124,14 @@ export function PersonPanel({ person, tree, meId, onClose, onCenter, onSelect }:
       <div className={`dh ${g}`} onTouchStart={(e) => { touchY.current = e.touches[0].clientY; }} onTouchEnd={(e) => swipe(e.changedTouches[0].clientY)}>
         {!inForm && <button className="grab" onClick={() => setTall((t) => !t)} aria-label={tall ? "Show less" : "Show more"}><i /></button>}
         <button className="x" onClick={onClose} aria-label="Close">✕</button>
+        <div className="dh-main">
+          <Avatar person={person} />
+          <div>
         <div className="big">{fullName(person)}</div>
         {years(person) && <div className="sub">{years(person)}</div>}
         {(person.claimed || person.email) && <div className="sub small">{person.claimed ? "✓ Has joined Kulvriksha" : "Can join with their Google email"}</div>}
+          </div>
+        </div>
       </div>
       <div className="tabs" role="tablist">
         <button className={tab === "about" ? "on" : ""} onClick={() => setTab("about")}>About</button>

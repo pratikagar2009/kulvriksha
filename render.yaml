@@ -13,6 +13,9 @@ services:
         generateValue: true
       - key: APP_STORAGE_PROVIDER
         value: s3
+      # Cloudflare, in front of every Render service, sets this. X-Forwarded-For can be faked by the visitor.
+      - key: APP_CLIENT_IP_HEADER
+        value: CF-Connecting-IP
       # Render asks for these when the Blueprint is created. See docs/DEPLOYMENT.md.
       - key: GOOGLE_CLIENT_ID
         sync: false
